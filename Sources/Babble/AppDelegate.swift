@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 
 import AppKit
+import Combine
+import SwiftUI
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
@@ -10,6 +13,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let stopItem = NSMenuItem(title: "Stop Dictation", action: #selector(stopDictation), keyEquivalent: "")
     private let changeShortcutItem = NSMenuItem(title: "Change Shortcut…", action: #selector(changeShortcut), keyEquivalent: "")
     private let showInMenuBarItem = NSMenuItem(title: "Show in Menu Bar", action: #selector(toggleMenuBarIcon), keyEquivalent: "")
+    private let modelItem = NSMenuItem(title: "Download Speech Model…", action: #selector(downloadModel), keyEquivalent: "")
+    private let cancelItem = NSMenuItem(title: "Cancel", action: #selector(cancel), keyEquivalent: "")
+    private let formattingItem = NSMenuItem(title: "", action: #selector(toggleFormatting), keyEquivalent: "")
+    private let copyItem = NSMenuItem(title: "Copy Last Transcript", action: #selector(copyLast), keyEquivalent: "")
+    private var libraryWindow: NSWindow?
+    private var modelObserver: AnyCancellable?
     private let service = SpeechToTextService.shared
     private var shortcutRecorder: ShortcutRecorderWindowController?
 
@@ -19,6 +28,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         service.syncWithPreferences()
         configureMenu()
         applyMenuBarIconVisibility()
+        modelObserver = service.objectWillChange.sink { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.menuNeedsUpdate(self.menu)
+            }
+        }
+        service.prepare()
+
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -35,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func configureMenu() {
         menu.delegate = self
+        menu.autoenablesItems = false
+        for item in [modelItem, cancelItem, copyItem, formattingItem] { item.target = self }
         hintItem.isEnabled = false
         startItem.target = self
         stopItem.target = self
@@ -43,8 +62,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(hintItem)
         menu.addItem(.separator())
+        menu.addItem(modelItem)
+        menu.addItem(cancelItem)
         menu.addItem(startItem)
         menu.addItem(stopItem)
+        menu.addItem(.separator())
+        menu.addItem(copyItem)
+        menu.addItem(formattingItem)
+        menu.addItem(makeItem("Dictation Library…", action: #selector(showLibrary)))
+        menu.addItem(makeItem("Set Up Automatic Paste…", action: #selector(openPasteSettings)))
         menu.addItem(.separator())
         menu.addItem(changeShortcutItem)
         menu.addItem(showInMenuBarItem)
@@ -53,6 +79,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let quitItem = NSMenuItem(title: "Quit Babble", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
+    }
+
+    private func makeItem(_ title: String, action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc private func downloadModel() { service.downloadModel() }
+    @objc private func toggleFormatting() { service.toggleFormatting() }
+    @objc private func cancel() { service.cancel() }
+    @objc private func copyLast() { TranscriptCopyPanel.copy(service.latestTranscript) }
+    @objc private func openPasteSettings() { Permissions.shared.openPasteSettings() }
+
+    @objc private func showLibrary() {
+        if libraryWindow == nil {
+            let controller = NSHostingController(rootView: DictationLibraryView(library: .shared))
+            let window = NSWindow(contentViewController: controller)
+            window.title = "Dictation Library"
+            window.isReleasedWhenClosed = false
+            window.center()
+            libraryWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        libraryWindow?.makeKeyAndOrderFront(nil)
     }
 
     private func makeStatusItem() -> NSStatusItem {
@@ -119,12 +170,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         let shortcut = GlobalShortcut.saved(for: DefaultsKey.speechToTextShortcut,
                                             fallback: .speechToTextDefault)
-        hintItem.title = "Hold \(shortcut.displayString) and speak; release to insert."
+        if let message = service.statusMessage {
+            hintItem.title = message
+        } else if service.shortcutRegistrationFailed {
+            hintItem.title = "Shortcut unavailable. Choose another shortcut."
+        } else {
+            hintItem.title = "Hold \(shortcut.displayString) to dictate."
+        }
         showInMenuBarItem.state = UserDefaults.standard.bool(forKey: DefaultsKey.menuBarIconHidden) ? .off : .on
-        let busy = service.state == .requestingPermission
-            || service.state == .listening
-            || service.state == .finishing
-        startItem.isEnabled = !busy
-        stopItem.isEnabled = service.state == .listening || service.state == .finishing
+        let installed = SpeechModel.recognition.isInstalled
+        formattingItem.title = service.formattingEnabled ? "Disable Smart Formatting" :
+            (SpeechModel.cleanup.isInstalled ? "Enable Smart Formatting" : "Download Smart Formatting (397 MB)…")
+        formattingItem.isEnabled = !service.isBusy
+        modelItem.isHidden = installed || service.isBusy
+        cancelItem.isHidden = service.state != .downloading
+            && service.state != .requestingPermission && service.state != .listening
+        startItem.isEnabled = installed && !service.isBusy
+        stopItem.isEnabled = service.state == .listening
+        copyItem.isEnabled = !service.latestTranscript.isEmpty
     }
 }

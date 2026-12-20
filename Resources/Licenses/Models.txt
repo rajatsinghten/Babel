@@ -1,0 +1,12 @@
+NVIDIA Parakeet TDT 0.6B v2 by NVIDIA
+https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
+Q5_K_M GGUF conversion by handy-computer
+https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Babble downloads the GGUF file re-hosted by Utter without changes.
+
+Utter Cleanup v2 by Stroiko, fine-tuned from Qwen3-0.6B by the Qwen team
+https://github.com/Stroiko/utter/releases/tag/cleanup-model-v2
+https://huggingface.co/Qwen/Qwen3-0.6B
+See Qwen.txt for the Apache License 2.0.

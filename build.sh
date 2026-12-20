@@ -4,8 +4,22 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 CONFIGURATION="${1:-release}"
+[[ "$(uname -m)" == arm64 ]] || { echo "Babble requires an Apple Silicon Mac and a native shell." >&2; exit 1; }
 
-swift build -c "$CONFIGURATION"
+bash Scripts/build-speech-engine.sh
+
+NATIVE="$PWD/.build/utter/native"
+swift build -c "$CONFIGURATION" \
+    -Xcc "-I$PWD/.build/utter/transcribe.cpp/include" \
+    -Xlinker "$NATIVE/src/libtranscribe.a" \
+    -Xlinker "$NATIVE/ggml/src/libggml.a" \
+    -Xlinker "$NATIVE/ggml/src/libggml-cpu.a" \
+    -Xlinker "$NATIVE/ggml/src/ggml-metal/libggml-metal.a" \
+    -Xlinker "$NATIVE/ggml/src/libggml-base.a" \
+    -Xlinker -lc++ \
+    -Xlinker -framework -Xlinker Accelerate \
+    -Xlinker -framework -Xlinker Metal \
+    -Xlinker -framework -Xlinker MetalKit
 BIN_DIR="$(swift build -c "$CONFIGURATION" --show-bin-path)"
 BIN="$BIN_DIR/Babble"
 
@@ -16,6 +30,7 @@ mkdir -p "$APP/Contents/Resources"
 
 cp "$BIN" "$APP/Contents/MacOS/Babble"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp -R Resources/Licenses "$APP/Contents/Resources/"
 
 # Build an .icns app icon from the Babble.png at the repo root.
 ICONSET="build/Babble.iconset"
@@ -35,6 +50,8 @@ sips -z 1024 1024 Babble.png --out "$ICONSET/icon_512x512@2x.png"  >/dev/null
 
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
+
+bash Scripts/fetch-formatting-engine.sh "$PWD/$APP/Contents/Helpers/llama"
 
 # Ad-hoc sign the assembled bundle so Info.plist, the icon and the executable
 # are bound together. This keeps Gatekeeper from reporting the app as "damaged".

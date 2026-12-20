@@ -7,8 +7,10 @@ let package = Package(
     name: "Babble",
     platforms: [.macOS(.v14)],
     targets: [
+        .systemLibrary(name: "CTranscribe"),
         .executableTarget(
             name: "Babble",
+            dependencies: ["CTranscribe"],
             path: "Sources/Babble"
         )
     ]

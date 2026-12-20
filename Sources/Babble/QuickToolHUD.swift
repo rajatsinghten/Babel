@@ -7,12 +7,14 @@ import SwiftUI
 /// capture. Purely visual; never takes focus or intercepts input.
 enum QuickToolHUD {
     private static var panel: NSPanel?
+    private static var presentation = UUID()
 
     static func showListening(message: String) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { showListening(message: message) }
             return
         }
+        presentation = UUID()
         let content = HStack(spacing: 8) {
             Image(systemName: "waveform")
                 .font(.system(size: 13, weight: .semibold))
@@ -40,6 +42,7 @@ enum QuickToolHUD {
                               height: size.height),
                        display: true)
         if panel.isVisible {
+            panel.animator().alphaValue = 1
             panel.orderFrontRegardless()
         } else {
             panel.alphaValue = 0
@@ -57,10 +60,12 @@ enum QuickToolHUD {
             return
         }
         guard let panel else { return }
+        let current = presentation
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.22
             panel.animator().alphaValue = 0
         }, completionHandler: {
+            guard presentation == current else { return }
             panel.orderOut(nil)
             panel.contentViewController = nil
         })

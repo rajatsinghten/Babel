@@ -18,6 +18,7 @@ final class TransientPaste {
 
     @discardableResult
     func paste(_ text: String,
+               target: DictationTarget,
                didPostShortcut: (() -> Void)? = nil,
                didFail: (() -> Void)? = nil) -> Bool {
         guard Thread.isMainThread, !isPerforming else { return false }
@@ -67,6 +68,7 @@ final class TransientPaste {
                 Self.postPasteWhenModifiersReleased(
                     attempt: 0,
                     expectedChangeCount: changeCount,
+                    target: target,
                     didPost: didPostShortcut,
                     didFail: didFail
                 ) {
@@ -114,6 +116,7 @@ final class TransientPaste {
 
     private static func postPasteWhenModifiersReleased(attempt: Int,
                                                        expectedChangeCount: Int,
+                                                       target: DictationTarget,
                                                        didPost: (() -> Void)?,
                                                        didFail: (() -> Void)?,
                                                        completion: @escaping () -> Void) {
@@ -124,12 +127,14 @@ final class TransientPaste {
                 Self.pasteboardQueue.async {
                     let isCurrent = NSPasteboard.general.changeCount == expectedChangeCount
                     DispatchQueue.main.async {
-                        guard isCurrent else {
+                        guard isCurrent, target.canPaste,
+                              CGEventSource.flagsState(.combinedSessionState)
+                                .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl]).isEmpty else {
                             didFail?()
                             completion()
                             return
                         }
-                        postPasteShortcut { succeeded in
+                        postPasteShortcut(to: target.pid) { succeeded in
                             if succeeded {
                                 didPost?()
                             } else {
@@ -145,13 +150,14 @@ final class TransientPaste {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) {
             postPasteWhenModifiersReleased(attempt: attempt + 1,
                                            expectedChangeCount: expectedChangeCount,
+                                           target: target,
                                            didPost: didPost,
                                            didFail: didFail,
                                            completion: completion)
         }
     }
 
-    private static func postPasteShortcut(completion: @escaping (Bool) -> Void) {
+    private static func postPasteShortcut(to pid: pid_t, completion: @escaping (Bool) -> Void) {
         guard let keyDown = CGEvent(keyboardEventSource: nil,
                                     virtualKey: CGKeyCode(kVK_ANSI_V),
                                     keyDown: true),
@@ -164,9 +170,9 @@ final class TransientPaste {
         }
         keyDown.flags = .maskCommand
         keyUp.flags = .maskCommand
-        keyDown.post(tap: .cghidEventTap)
+        keyDown.postToPid(pid)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
-            keyUp.post(tap: .cghidEventTap)
+            keyUp.postToPid(pid)
             completion(true)
         }
     }
