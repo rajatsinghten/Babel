@@ -2,3 +2,7 @@
 .build/
 build/
 .commandcode/
+__pycache__/
+*.dmg
+*.dSYM/
+*.gguf

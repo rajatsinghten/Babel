@@ -1,48 +1,44 @@
-# Babble
+<p align="center">
+  <img src="Babble.png" width="144" alt="White radio-wave icon on a navy tile">
+</p>
 
-On-device voice typing for macOS. Hold a global shortcut, speak, and the transcription is inserted into the frontmost app.
+<h1 align="center">Babel</h1>
 
-- **Push-to-talk** — hold the shortcut while you speak, release to insert the text.
-- **On-device** — uses `SFSpeechRecognizer` with `requiresOnDeviceRecognition`; audio never leaves your Mac.
-- **Menu bar app** — no Dock icon, with Start/Stop, a shortcut recorder, and an option to hide the menu bar icon.
-- **Clipboard-safe** — pastes into the current app and then restores whatever was on your clipboard.
+<p align="center">Babble is an on-device dictation app for the macOS menu bar.</p>
 
-## Requirements
+Hold a shortcut, speak, and release to insert English text into the app you’re using. Babble requires an Apple Silicon Mac running macOS 14 Sonoma or later.
 
-- macOS 14 Sonoma or newer
-- Apple Silicon
-- Xcode Command Line Tools
+## Get started
 
-## Build
+1. Open `Babble.dmg` and drag **Babble** into **Applications**.
+2. Open Babble, allow Microphone access, and choose **Download Speech Model** from the menu bar. The one-time download is 539 MB.
+3. For automatic paste, open **Permissions & Paste Test**. Use **System & App Protection Override** on macOS 27.3 and later, or **Accessibility** on earlier releases. Choose **Test Paste in TextEdit** to confirm it works.
+4. Hold **⌃⌥⌘R**, speak, and release. You can change the shortcut or start and stop dictation from the menu.
+
+## Features
+
+- **Local transcription.** Babble uses Utter’s quantized Parakeet TDT model through transcribe.cpp. It processes long recordings in overlapping chunks while you speak.
+- **Dictionary and snippets.** Boost names and phrases, or expand spoken shortcuts into text. Both are editable in **Dictation Library**.
+- **Optional Smart Formatting.** Utter’s local Qwen cleanup model adjusts punctuation and layout. It downloads separately (397 MB), and Babble keeps the original text if the formatter takes too long or changes the recognized words.
+- **Clipboard and history.** Automatic paste restores the clipboard when possible. If paste is unavailable, Babble opens a copy window. Opt in to store up to 50 transcripts locally.
+
+Audio stays on your Mac and is held in memory during dictation. Babble verifies the model downloads and stores them in `~/Library/Application Support/Babble/Models`.
+
+## Build from source
+
+Install Xcode Command Line Tools and CMake. Packaging also requires Python 3. The first build fetches the pinned transcribe.cpp source and llama.cpp helper. Packaging installs dmgbuild in an isolated build environment.
 
 ```sh
-./build.sh          # release build into build/Babble.app
+./build.sh          # build/Babble.app
 ./build.sh debug    # debug build
-./package.sh        # build and create build/Babble.dmg (unsigned)
-```
-
-`Babble.png` is converted into the app's `.icns` icon automatically.
-
-## Run
-
-```sh
+./package.sh        # build/Babble.dmg
 open build/Babble.app
 ```
 
-## Usage
+## Credits
 
-- Default shortcut: **⌃⌥⌘R** (hold to record, release to finish).
-- Click the waveform icon in the menu bar for **Start Dictation**, **Stop Dictation**, **Change Shortcut…**, **Show in Menu Bar**, and **Quit Babble**.
-- If you hide the menu bar icon, reopen the app to bring it back:
+- Dictation pipeline and cleanup model from [Utter](https://github.com/Stroiko/utter/tree/e745298c99401e938983bb4d5e23a5da216e44ea) by Stroiko, MIT.
+- [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA and the [Q5_K_M GGUF conversion](https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf) by handy-computer, CC BY 4.0. Inference uses [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/tree/v0.6.0), MIT.
+- [Utter Cleanup v2](https://github.com/Stroiko/utter/releases/tag/cleanup-model-v2) is a fine-tune of [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B), Apache 2.0, run with [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b12655), MIT.
 
-```sh
-open build/Babble.app
-```
-
-## Permissions
-
-On first use Babble asks for **Microphone** and **Speech Recognition**. To paste the finished text into the frontmost app it also needs **Accessibility** (System Settings → Privacy & Security → Accessibility).
-
-## License
-
-[MIT](LICENSE) © 2026 Rajat Kumar Singh.
+Babel is released under the [MIT license](LICENSE). Third-party notices ship in the app bundle.
