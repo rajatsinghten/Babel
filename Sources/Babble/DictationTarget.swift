@@ -30,6 +30,13 @@ struct DictationTarget {
         return (subrole as? String) != (kAXSecureTextFieldSubrole as String)
     }
 
+    func focusedValueEquals(_ text: String) -> Bool {
+        guard canPaste, let focusedElement else { return false }
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(focusedElement, kAXValueAttribute as CFString, &value)
+        return value as? String == text
+    }
+
     private static func focusedElement(in pid: pid_t) -> AXUIElement? {
         guard AXIsProcessTrusted() else { return nil }
         let app = AXUIElementCreateApplication(pid)

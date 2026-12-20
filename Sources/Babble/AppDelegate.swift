@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let cancelItem = NSMenuItem(title: "Cancel", action: #selector(cancel), keyEquivalent: "")
     private let formattingItem = NSMenuItem(title: "", action: #selector(toggleFormatting), keyEquivalent: "")
     private let copyItem = NSMenuItem(title: "Copy Last Transcript", action: #selector(copyLast), keyEquivalent: "")
+    private lazy var permissionSetup = PermissionSetup()
     private var libraryWindow: NSWindow?
     private var modelObserver: AnyCancellable?
     private let service = SpeechToTextService.shared
@@ -35,7 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         service.prepare()
-
+        if !UserDefaults.standard.bool(forKey: "didShowPermissionSetup") {
+            UserDefaults.standard.set(true, forKey: "didShowPermissionSetup")
+            permissionSetup.show()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -70,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(copyItem)
         menu.addItem(formattingItem)
         menu.addItem(makeItem("Dictation Library…", action: #selector(showLibrary)))
-        menu.addItem(makeItem("Set Up Automatic Paste…", action: #selector(openPasteSettings)))
+        menu.addItem(makeItem("Permissions & Paste Test…", action: #selector(showPermissionSetup)))
         menu.addItem(.separator())
         menu.addItem(changeShortcutItem)
         menu.addItem(showInMenuBarItem)
@@ -91,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleFormatting() { service.toggleFormatting() }
     @objc private func cancel() { service.cancel() }
     @objc private func copyLast() { TranscriptCopyPanel.copy(service.latestTranscript) }
-    @objc private func openPasteSettings() { Permissions.shared.openPasteSettings() }
+    @objc private func showPermissionSetup() { permissionSetup.show() }
 
     @objc private func showLibrary() {
         if libraryWindow == nil {
