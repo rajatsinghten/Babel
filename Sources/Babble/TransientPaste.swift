@@ -10,7 +10,7 @@ final class TransientPaste {
     static let shared = TransientPaste()
 
     private static let restoreDelay: TimeInterval = 0.5
-    private static let pasteboardQueue = DispatchQueue(label: "Murmur.Pasteboard.general", qos: .utility)
+    private static let pasteboardQueue = DispatchQueue(label: "Babble.Pasteboard.general", qos: .utility)
 
     private var pendingRestore: (snapshot: [NSPasteboardItem], changeCount: Int)?
     private var restoreWork: DispatchWorkItem?

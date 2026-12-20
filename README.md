@@ -1,4 +1,4 @@
-# Murmur
+# Babble
 
 On-device voice typing for macOS. Hold a global shortcut, speak, and the transcription is inserted into the frontmost app.
 
@@ -16,32 +16,32 @@ On-device voice typing for macOS. Hold a global shortcut, speak, and the transcr
 ## Build
 
 ```sh
-./build.sh          # release build into build/Murmur.app
+./build.sh          # release build into build/Babble.app
 ./build.sh debug    # debug build
-./package.sh        # build and create build/Murmur.dmg (unsigned)
+./package.sh        # build and create build/Babble.dmg (unsigned)
 ```
 
-`Murmur.png` is converted into the app's `.icns` icon automatically.
+`Babble.png` is converted into the app's `.icns` icon automatically.
 
 ## Run
 
 ```sh
-open build/Murmur.app
+open build/Babble.app
 ```
 
 ## Usage
 
 - Default shortcut: **⌃⌥⌘R** (hold to record, release to finish).
-- Click the waveform icon in the menu bar for **Start Dictation**, **Stop Dictation**, **Change Shortcut…**, **Show in Menu Bar**, and **Quit Murmur**.
+- Click the waveform icon in the menu bar for **Start Dictation**, **Stop Dictation**, **Change Shortcut…**, **Show in Menu Bar**, and **Quit Babble**.
 - If you hide the menu bar icon, reopen the app to bring it back:
 
 ```sh
-open build/Murmur.app
+open build/Babble.app
 ```
 
 ## Permissions
 
-On first use Murmur asks for **Microphone** and **Speech Recognition**. To paste the finished text into the frontmost app it also needs **Accessibility** (System Settings → Privacy & Security → Accessibility).
+On first use Babble asks for **Microphone** and **Speech Recognition**. To paste the finished text into the frontmost app it also needs **Accessibility** (System Settings → Privacy & Security → Accessibility).
 
 ## License
 

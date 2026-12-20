@@ -5,15 +5,15 @@ cd "$(dirname "$0")"
 
 ./build.sh release
 
-APP="build/Murmur.app"
+APP="build/Babble.app"
 STAGING="build/dmg-staging"
-DMG_RW="build/Murmur-rw.dmg"
-DMG="build/Murmur.dmg"
-VOLNAME="Murmur"
+DMG_RW="build/Babble-rw.dmg"
+DMG="build/Babble.dmg"
+VOLNAME="Babble"
 
 rm -rf "$STAGING" "$DMG_RW" "$DMG"
 mkdir -p "$STAGING"
-cp -R "$APP" "$STAGING/Murmur.app"
+cp -R "$APP" "$STAGING/Babble.app"
 ln -s /Applications "$STAGING/Applications"
 
 # Build an uncompressed image, arrange it in Finder, then compress it.
@@ -34,7 +34,7 @@ tell application "Finder"
         set theViewOptions to the icon view options of container window
         set arrangement of theViewOptions to not arranged
         set icon size of theViewOptions to 96
-        set position of item "Murmur.app" to {140, 160}
+        set position of item "Babble.app" to {140, 160}
         set position of item "Applications" to {360, 160}
         close
         open

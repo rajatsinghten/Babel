@@ -33,7 +33,7 @@ final class QuickToolHotkey {
         unregister()
         Self.installSharedHandlerIfNeeded()
         Self.instances[hotKeyID] = self
-        let id = EventHotKeyID(signature: 0x4D55_524D, id: hotKeyID) // 'MURM'
+        let id = EventHotKeyID(signature: 0x4241_424C, id: hotKeyID) // 'BABL'
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(shortcut.carbonKeyCode,
                                          shortcut.carbonModifiers,
@@ -69,7 +69,7 @@ final class QuickToolHotkey {
                                   EventParamType(typeEventHotKeyID), nil,
                                   MemoryLayout<EventHotKeyID>.size, nil, &id)
             }
-            guard id.signature == 0x4D55_524D,
+            guard id.signature == 0x4241_424C,
                   let instance = QuickToolHotkey.instances[id.id]
             else { return OSStatus(eventNotHandledErr) }
             let kind = event.map(GetEventKind) ?? 0

@@ -4,12 +4,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Murmur",
+    name: "Babble",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "Murmur",
-            path: "Sources/Murmur"
+            name: "Babble",
+            path: "Sources/Babble"
         )
     ]
 )
