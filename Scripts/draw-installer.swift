@@ -2,59 +2,77 @@
 
 import AppKit
 
-let width = 720
-let height = 416
-let canvas = NSRect(x: 0, y: 0, width: width, height: height)
-let image = NSImage(size: canvas.size, flipped: false) { _ in
-    func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, alpha: CGFloat = 1) -> NSColor {
-        NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
-    }
+let width = 760
+let height = 520
+let canvas = CGRect(x: 0, y: 0, width: width, height: height)
+let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                        bytesPerRow: width * 4, space: rgb,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
 
-    NSGradient(starting: color(0.96, 0.96, 1), ending: color(0.82, 0.86, 0.98))?
-        .draw(in: canvas, angle: -55)
-
-    // The quiet circular surfaces anchor the actual, draggable Finder icons.
-    for center in [191.0, 529.0] {
-        let plate = NSBezierPath(ovalIn: NSRect(x: center - 94, y: 98, width: 188, height: 188))
-        color(1, 1, 1, alpha: 0.34).setFill()
-        plate.fill()
-        color(1, 1, 1, alpha: 0.78).setStroke()
-        plate.lineWidth = 1.5
-        plate.stroke()
-    }
-
-    let heading = "Install Babble" as NSString
-    heading.draw(at: NSPoint(x: 47, y: 347), withAttributes: [
-        .font: NSFont.systemFont(ofSize: 32, weight: .bold),
-        .foregroundColor: color(0.13, 0.16, 0.28)
-    ])
-    let guidance = "Drag Babble into Applications." as NSString
-    guidance.draw(at: NSPoint(x: 49, y: 320), withAttributes: [
-        .font: NSFont.systemFont(ofSize: 15, weight: .medium),
-        .foregroundColor: color(0.29, 0.34, 0.49)
-    ])
-
-    let arrowPill = NSBezierPath(roundedRect: NSRect(x: 304, y: 168, width: 112, height: 64), xRadius: 32, yRadius: 32)
-    color(0.77, 0.80, 0.96, alpha: 0.75).setFill()
-    arrowPill.fill()
-    let arrow = NSBezierPath()
-    arrow.move(to: NSPoint(x: 329, y: 200))
-    arrow.line(to: NSPoint(x: 391, y: 200))
-    arrow.move(to: NSPoint(x: 373, y: 218))
-    arrow.line(to: NSPoint(x: 391, y: 200))
-    arrow.line(to: NSPoint(x: 373, y: 182))
-    arrow.lineWidth = 5.5
-    arrow.lineCapStyle = .round
-    arrow.lineJoinStyle = .round
-    color(0.26, 0.32, 0.71).setStroke()
-    arrow.stroke()
-    return true
+// Sample a gently warped height field. Local slope keeps contour widths consistent.
+func terrain(_ x: Double, _ y: Double) -> Double {
+    let u = x + 15 * sin(y / 47 + x / 86) + 6 * cos(y / 22 - x / 50)
+    let v = y + 19 * cos(x / 54 + y / 110) + 7 * sin(x / 24 + y / 48)
+    return 2.6 * cos((u - 165) / 100) + 2.3 * cos((v - 165) / 90)
+        + 1.7 * sin((u + v) / 93) + 1.2 * cos((u - v) / 85)
+        + 0.42 * sin(u / 45 + v / 63)
 }
 
-guard CommandLine.arguments.count == 2,
-      let tiff = image.tiffRepresentation,
-      let bitmap = NSBitmapImageRep(data: tiff),
-      let png = bitmap.representation(using: .png, properties: [:]) else {
+let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
+for row in 0..<height {
+    for column in 0..<width {
+        let x = Double(column), y = Double(row)
+        let z = terrain(x, y)
+        let slope = hypot(terrain(x + 1, y) - z, terrain(x, y + 1) - z)
+        let distance = abs(z - z.rounded()) / max(0.001, slope)
+        let line = max(0, min(1, 3.1 - distance))
+        let dx = (x - 375) / 255, dy = (y - 266) / 163
+        let glow = exp(-dx * dx - dy * dy)
+        let offset = 4 * (row * width + column)
+        pixels[offset] = UInt8(255 - 43 * glow - 14 * line)
+        pixels[offset + 1] = UInt8(255 - 45 * glow - 20 * line)
+        pixels[offset + 2] = UInt8(255 - 2 * glow - 3 * line)
+        pixels[offset + 3] = 255
+    }
+}
+
+context.translateBy(x: 0, y: CGFloat(height))
+context.scaleBy(x: 1, y: -1)
+context.saveGState()
+context.setStrokeColor(CGColor(srgbRed: 0.25, green: 0.23, blue: 0.36, alpha: 0.56))
+context.setLineWidth(1.8)
+context.setLineDash(phase: 0, lengths: [7, 7])
+context.addPath(CGPath(roundedRect: CGRect(x: 483, y: 209, width: 134, height: 114),
+                       cornerWidth: 24, cornerHeight: 24, transform: nil))
+context.strokePath()
+context.restoreGState()
+
+// Only the arrow and drop outline are painted. Finder supplies both icons and labels.
+context.setLineCap(.round)
+context.setLineJoin(.round)
+context.setLineWidth(5.8)
+context.move(to: CGPoint(x: 330, y: 258))
+context.addCurve(to: CGPoint(x: 371, y: 248), control1: CGPoint(x: 346, y: 249), control2: CGPoint(x: 370, y: 240))
+context.addCurve(to: CGPoint(x: 365, y: 281), control1: CGPoint(x: 370, y: 258), control2: CGPoint(x: 355, y: 278))
+context.addCurve(to: CGPoint(x: 425, y: 269), control1: CGPoint(x: 375, y: 284), control2: CGPoint(x: 406, y: 271))
+context.move(to: CGPoint(x: 402, y: 262))
+context.addQuadCurve(to: CGPoint(x: 425, y: 269), control: CGPoint(x: 412, y: 267))
+context.addQuadCurve(to: CGPoint(x: 412, y: 287), control: CGPoint(x: 416, y: 280))
+context.replacePathWithStrokedPath()
+context.clip()
+let colors = [
+    CGColor(srgbRed: 0.23, green: 0.77, blue: 0.76, alpha: 1),
+    CGColor(srgbRed: 0.61, green: 0.55, blue: 0.84, alpha: 1),
+    CGColor(srgbRed: 0.86, green: 0.49, blue: 0.71, alpha: 1),
+    CGColor(srgbRed: 1, green: 0.66, blue: 0.31, alpha: 1)
+]
+let gradient = CGGradient(colorsSpace: rgb, colors: colors as CFArray, locations: nil)!
+context.drawLinearGradient(gradient, start: CGPoint(x: 330, y: 273), end: CGPoint(x: 425, y: 252),
+                           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+
+guard CommandLine.arguments.count == 2, let image = context.makeImage(),
+      let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
     throw CocoaError(.fileWriteUnknown)
 }
 try png.write(to: URL(fileURLWithPath: CommandLine.arguments[1]), options: .atomic)
