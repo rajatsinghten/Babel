@@ -3,8 +3,6 @@
 import AppKit
 import SwiftUI
 
-/// Small floating "Listening…" panel shown for the duration of a push-to-talk
-/// capture. Purely visual; never takes focus or intercepts input.
 enum QuickToolHUD {
     private static var panel: NSPanel?
     private static var presentation = UUID()
@@ -18,7 +16,7 @@ enum QuickToolHUD {
         let content = HStack(spacing: 8) {
             Image(systemName: "waveform")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.red)
+                .foregroundStyle(.primary)
             Text(message)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(2)
@@ -27,9 +25,9 @@ enum QuickToolHUD {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(.regularMaterial, in: Capsule())
 
-        let host = NSHostingController(rootView: AnyView(content))
+        let host = NSHostingController(rootView: content)
         host.view.layoutSubtreeIfNeeded()
         let size = host.view.fittingSize
         let panel = ensurePanel()

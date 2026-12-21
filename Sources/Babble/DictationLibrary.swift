@@ -6,6 +6,11 @@ import SwiftUI
 final class DictationLibrary: ObservableObject {
     static let shared = DictationLibrary()
 
+    enum Section: String, CaseIterable {
+        case dictionary = "Dictionary", snippets = "Snippets", history = "History"
+    }
+    @Published var section = Section.dictionary
+
     struct Entry: Codable, Identifiable {
         var id = UUID()
         let date: Date
@@ -87,38 +92,54 @@ struct DictationLibraryView: View {
     @ObservedObject var library: DictationLibrary
 
     var body: some View {
-        TabView {
-            editor("Add names or phrases Apple Speech should prioritize, one per line.", text: $library.words)
-                .tabItem { Label("Dictionary", systemImage: "text.book.closed") }
-            editor("Enter one spoken phrase and its replacement per line, separated by =.",
-                   text: $library.snippets)
-                .tabItem { Label("Snippets", systemImage: "text.quote") }
-            VStack(alignment: .leading, spacing: 12) {
-                Toggle("Keep the last 50 transcripts on this Mac", isOn: $library.savesHistory)
-                if library.history.isEmpty {
-                    ContentUnavailableView("No transcripts", systemImage: "clock")
-                } else {
-                    List(library.history) { entry in
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(entry.date, format: .dateTime.month().day().hour().minute())
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text(entry.text).textSelection(.enabled)
-                            }
-                            Spacer(minLength: 12)
-                            Button("Copy") { TranscriptCopyPanel.copy(entry.text) }
-                                .buttonStyle(.borderless)
-                        }
-                    }
-                    Button("Clear History…", role: .destructive, action: confirmClear)
-                }
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Dictation library").babbleHeading()
+            Picker("Section", selection: $library.section) {
+                ForEach(DictationLibrary.Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .padding()
-            .tabItem { Label("History", systemImage: "clock") }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            switch library.section {
+            case .dictionary:
+                editor("Add names or phrases to recognize, one per line.", text: $library.words)
+            case .snippets:
+                editor("Use one shortcut per line, like my email = me@example.com.", text: $library.snippets)
+            case .history:
+                history
+            }
         }
-        .padding()
-        .frame(minWidth: 500, minHeight: 340)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 32)
+        .padding(.top, 12)
+        .padding(.bottom, 32)
+        .frame(minWidth: 540, idealWidth: 580, minHeight: 380, idealHeight: 430)
+    }
+
+    private var history: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle("Keep the last 50 transcripts on this Mac", isOn: $library.savesHistory)
+                .toggleStyle(.switch)
+            if library.history.isEmpty {
+                ContentUnavailableView("No transcripts", systemImage: "clock")
+            } else {
+                List(library.history) { entry in
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(entry.date, format: .dateTime.month().day().hour().minute())
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(entry.text).textSelection(.enabled)
+                        }
+                        Spacer(minLength: 12)
+                        Button("Copy") { TranscriptCopyPanel.copy(entry.text) }
+                            .buttonStyle(.borderless)
+                    }
+                    .padding(.vertical, 6)
+                }
+                .scrollContentBackground(.hidden)
+                Button("Clear History…", role: .destructive, action: confirmClear)
+            }
+        }
     }
 
     private func confirmClear() {
@@ -133,11 +154,11 @@ struct DictationLibraryView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(instruction).foregroundStyle(.secondary)
             TextEditor(text: text)
-                .font(.body.monospaced())
+                .font(.body)
+                .scrollContentBackground(.hidden)
                 .accessibilityLabel(instruction)
-                .border(.quaternary)
+                .babbleSurface()
         }
-        .padding()
     }
 }
 
@@ -146,12 +167,13 @@ enum TranscriptCopyPanel {
 
     static func show(_ text: String) {
         let content = VStack(alignment: .leading, spacing: 16) {
-            Text("Transcript Ready").font(.headline)
+            Text("Your transcript").babbleHeading()
             ScrollView {
                 Text(text)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .babbleSurface()
             HStack {
                 Spacer()
                 Button("Close") { window?.close() }
@@ -164,13 +186,15 @@ enum TranscriptCopyPanel {
                 .buttonStyle(.borderedProminent)
             }
         }
-        .padding(20)
-        .frame(width: 420, height: 230)
+        .controlSize(.large)
+        .padding(.horizontal, 32)
+        .padding(.bottom, 28)
+        .padding(.top, 12)
+        .frame(width: 480, height: 280)
         let panel = window ?? NSWindow(
             contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
-        panel.isReleasedWhenClosed = false
-        panel.title = "Babble"
+        panel.styleForBabble("Babble Transcript")
         panel.contentViewController = NSHostingController(rootView: content)
         panel.center()
         window = panel

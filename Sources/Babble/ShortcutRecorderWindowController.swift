@@ -3,7 +3,6 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Small key window that records the next key combination as a global shortcut.
 final class ShortcutRecorderWindowController: NSWindowController, NSWindowDelegate {
     var onRecord: ((GlobalShortcut) -> Void)?
     var onClose: (() -> Void)?
@@ -12,31 +11,31 @@ final class ShortcutRecorderWindowController: NSWindowController, NSWindowDelega
     private var monitor: Any?
 
     init(current: GlobalShortcut) {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 140),
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 180),
                             styleMask: [.titled, .closable],
                             backing: .buffered,
                             defer: false)
-        panel.title = "Change Shortcut"
-        panel.isReleasedWhenClosed = false
+        panel.styleForBabble("Change Shortcut")
         super.init(window: panel)
         window?.delegate = self
 
-        let title = NSTextField(labelWithString: "Press the new shortcut")
-        title.font = .systemFont(ofSize: 14, weight: .semibold)
+        let title = NSTextField(labelWithString: "Press a new shortcut")
+        title.font = .systemFont(ofSize: 24, weight: .semibold)
         title.alignment = .center
 
         statusLabel.stringValue = "Current: \(current.displayString)"
-        statusLabel.font = .systemFont(ofSize: 12)
+        statusLabel.font = .systemFont(ofSize: 14)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.alignment = .center
 
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
+        cancel.controlSize = .large
         cancel.bezelStyle = .rounded
 
         let stack = NSStackView(views: [title, statusLabel, cancel])
         stack.orientation = .vertical
         stack.alignment = .centerX
-        stack.spacing = 12
+        stack.spacing = 18
         stack.edgeInsets = NSEdgeInsets(top: 24, left: 24, bottom: 24, right: 24)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
@@ -67,7 +66,7 @@ final class ShortcutRecorderWindowController: NSWindowController, NSWindowDelega
     private func installMonitor() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-            guard let self else { return event }
+            guard let self, event.window === self.window else { return event }
             if self.handle(event) { return nil }
             return event
         }

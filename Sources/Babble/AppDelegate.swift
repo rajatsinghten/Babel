@@ -40,8 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if !UserDefaults.standard.bool(forKey: "didShowPermissionSetup") {
-            UserDefaults.standard.set(true, forKey: "didShowPermissionSetup")
-            permissionSetup.show()
+            permissionSetup.show(welcome: true)
         }
     }
 
@@ -127,8 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if libraryWindow == nil {
             let controller = NSHostingController(rootView: DictationLibraryView(library: .shared))
             let window = NSWindow(contentViewController: controller)
-            window.title = "Dictation Library"
-            window.isReleasedWhenClosed = false
+            window.styleForBabble("Dictation Library")
             window.center()
             libraryWindow = window
         }
@@ -215,8 +213,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cleanupItem.isHidden = previousModelDownloads.isEmpty
         cleanupItem.isEnabled = !service.isBusy
         cancelItem.isHidden = !service.canCancel
+        startItem.isHidden = service.state == .listening
         startItem.isEnabled = !service.isBusy
-        stopItem.isEnabled = service.state == .listening
+        stopItem.isHidden = service.state != .listening
         copyItem.isEnabled = !service.latestTranscript.isEmpty
     }
 }

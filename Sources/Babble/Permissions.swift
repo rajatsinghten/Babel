@@ -14,9 +14,9 @@ final class Permissions {
 
     var pasteInstructions: String {
         if #available(macOS 27.3, *) {
-            return "Add Babble in System & App Protection Override, then choose the apps where it can paste. Select TextEdit for the test."
+            return "In System & App Protection Override, add Babble and choose your apps. Include TextEdit to test paste."
         }
-        return "Turn on Babble in Privacy & Security → Accessibility. If it’s missing, use the add button to select Babble."
+        return "In Privacy & Security → Accessibility, enable Babble. Use + to add it if needed."
     }
 
     func requestMicrophone(completion: @escaping (Bool) -> Void) {
