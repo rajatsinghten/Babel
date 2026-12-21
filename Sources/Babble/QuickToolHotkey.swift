@@ -3,8 +3,6 @@
 import Carbon.HIToolbox
 import Foundation
 
-/// One Carbon global hotkey with register/unregister lifecycle. A single
-/// process-wide event handler routes presses to the owning instance by id.
 final class QuickToolHotkey {
     private static var instances: [UInt32: QuickToolHotkey] = [:]
     private static var sharedHandler: EventHandlerRef?
@@ -19,10 +17,8 @@ final class QuickToolHotkey {
         hotKeyID = id
     }
 
-    /// Applies the wanted state; returns false when macOS refused the
-    /// registration (combination taken by another app).
     @discardableResult
-    func sync(enabled: Bool, shortcut: GlobalShortcut, storageKey: String) -> Bool {
+    func sync(enabled: Bool, shortcut: GlobalShortcut) -> Bool {
         guard enabled else {
             unregister()
             return true

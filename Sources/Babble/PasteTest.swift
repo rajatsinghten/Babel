@@ -3,7 +3,6 @@
 import AppKit
 import ApplicationServices
 
-/// Exercises the same transient paste as dictation in a newly created TextEdit document.
 @MainActor
 enum PasteTest {
     enum Result: Equatable {

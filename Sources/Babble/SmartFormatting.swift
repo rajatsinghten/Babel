@@ -65,7 +65,6 @@ enum SmartFormatting {
         return answer.dropFirst().dropLast().trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Allow punctuation and layout adjustments, while protecting words and numeric values.
     private static func preservesWords(_ output: String, from input: String) -> Bool {
         func words(_ text: String) -> [String] {
             let normalized = text.precomposedStringWithCanonicalMapping
@@ -77,5 +76,4 @@ enum SmartFormatting {
         }
         return words(input) == words(output)
     }
-
 }

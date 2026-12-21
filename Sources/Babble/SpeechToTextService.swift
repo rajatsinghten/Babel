@@ -66,8 +66,7 @@ final class SpeechToTextService: ObservableObject {
     func syncWithPreferences() {
         let enabled = UserDefaults.standard.bool(forKey: DefaultsKey.speechToTextShortcutEnabled)
         let shortcut = GlobalShortcut.saved(for: DefaultsKey.speechToTextShortcut, fallback: .speechToTextDefault)
-        shortcutRegistrationFailed = !hotkey.sync(enabled: enabled, shortcut: shortcut,
-                                                  storageKey: DefaultsKey.speechToTextShortcut)
+        shortcutRegistrationFailed = !hotkey.sync(enabled: enabled, shortcut: shortcut)
     }
 
     func toggleFormatting() {

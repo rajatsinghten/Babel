@@ -52,7 +52,7 @@ struct AppleDictation {
     }
 
     @available(macOS 26.0, *)
-    static func prepareAnalyzer(locale: Locale, vocabulary: [String]) async throws -> Analyzer {
+    private static func prepareAnalyzer(locale: Locale, vocabulary: [String]) async throws -> Analyzer {
         let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             try await request.downloadAndInstall()
@@ -73,7 +73,7 @@ struct AppleDictation {
     }
 
     @available(macOS 26.0, *)
-    struct Analyzer {
+    private struct Analyzer {
         let analyzer: SpeechAnalyzer
         let transcriber: SpeechTranscriber
         let format: AVAudioFormat
