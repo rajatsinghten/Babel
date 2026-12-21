@@ -13,7 +13,7 @@ Hold a shortcut, speak, and release to insert text into the app you’re using. 
 1. Download [Babble.dmg](https://github.com/rajatsinghten/Babel/releases/latest/download/Babble.dmg), open it, and drag **Babble** into **Applications**.
 2. Open Babble and allow **Microphone** access. On a Mac using the legacy recognizer, also allow **Speech Recognition** when prompted.
 3. For automatic paste, open **Permissions & Paste Test**. Use **System & App Protection Override** on macOS 27.3 and later, or **Accessibility** on earlier releases. **Test Paste in TextEdit** confirms whether text reaches a separate app.
-4. Hold **⌃⌥⌘R**, speak, and release. You can change the shortcut or start and stop dictation from the menu.
+4. Hold **⇧⌘R**, speak, and release. You can change the shortcut or start and stop dictation from the menu.
 
 ## Speech and formatting
 

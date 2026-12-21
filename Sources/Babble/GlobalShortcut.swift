@@ -82,7 +82,7 @@ struct GlobalShortcut: Equatable, Hashable {
     }
 
     static let speechToTextDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_R),
-                                                    modifiers: [.control, .option, .command])
+                                                    modifiers: [.shift, .command])
 
     static func saved(for key: String, fallback: GlobalShortcut) -> GlobalShortcut {
         if let raw = UserDefaults.standard.string(forKey: key),
