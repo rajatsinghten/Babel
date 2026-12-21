@@ -139,12 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func makeStatusItem() -> NSStatusItem {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            let asset = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
-                .flatMap { NSImage(contentsOf: $0) }
-            if let asset { asset.size = NSSize(width: 23, height: 23) }
-            let image = asset ?? NSImage(systemSymbolName: "waveform", accessibilityDescription: "Babble")
-            image?.accessibilityDescription = "Babble"
-            image?.isTemplate = asset == nil
+            let image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Babble")
+            image?.isTemplate = true
             button.image = image
         }
         item.menu = menu
