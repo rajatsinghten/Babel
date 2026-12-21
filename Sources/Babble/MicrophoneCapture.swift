@@ -1,100 +1,90 @@
 // SPDX-License-Identifier: MIT
 
 import AVFoundation
-import Foundation
 
-/// Audio tap and drain operations share a short critical section. Inference never holds this lock.
+@MainActor
 final class MicrophoneCapture {
     private let engine = AVAudioEngine()
-    private var sink: PCMBuffer?
+    private var tap: AudioTap?
 
-    func start() throws {
+    func start(format output: AVAudioFormat? = nil, consume: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0,
-              let mono = AVAudioFormat(standardFormatWithSampleRate: Double(DictationPieces.sampleRate), channels: 1),
-              let converter = AVAudioConverter(from: format, to: mono) else {
-            throw CaptureError.noInput
-        }
-
-        converter.downmix = true
-        let sink = PCMBuffer(converter: converter, outputFormat: mono)
-        input.installTap(onBus: 0, bufferSize: 1_024, format: format) { buffer, _ in
-            sink.append(buffer)
-        }
-        self.sink = sink
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw CaptureError.noInput }
+        let tap = try AudioTap(input: format, output: output, consume: consume)
+        input.installTap(onBus: 0, bufferSize: 1_024, format: format) { buffer, _ in tap.append(buffer) }
+        self.tap = tap
         do {
-            engine.prepare()
             try engine.start()
         } catch {
-            _ = stop()
+            try? stop()
             throw error
         }
     }
 
-    func drain() throws -> [Float] { try sink?.drain().get() ?? [] }
-
-    func stop() -> Result<[Float], Error> {
-        guard let sink else { return .success([]) }
+    func stop() throws {
+        guard let tap else { return }
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
-        self.sink = nil
-        return sink.drain(finishing: true)
+        self.tap = nil
+        try tap.finish()
     }
 
     private enum CaptureError: LocalizedError {
         case noInput, conversion
+
         var errorDescription: String? {
             switch self {
             case .noInput: "No usable microphone input is available."
-            case .conversion: "Babble could not convert the microphone audio."
+            case .conversion: "Babble couldn’t convert the microphone audio for Apple Speech."
             }
         }
     }
 
-    private final class PCMBuffer: @unchecked Sendable {
+    private final class AudioTap: @unchecked Sendable {
         private let lock = NSLock()
-        private let converter: AVAudioConverter
-        private let outputFormat: AVAudioFormat
-        private var samples: [Float] = []
-        private var failure: Error?
+        private let converter: AVAudioConverter?
+        private let consume: @Sendable (AVAudioPCMBuffer) -> Void
+        private var error: Error?
         private var closed = false
 
-        init(converter: AVAudioConverter, outputFormat: AVAudioFormat) {
-            self.converter = converter
-            self.outputFormat = outputFormat
+        init(input: AVAudioFormat, output: AVAudioFormat?, consume: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+            if let output {
+                guard let converter = AVAudioConverter(from: input, to: output) else { throw CaptureError.conversion }
+                converter.downmix = true
+                self.converter = converter
+            } else {
+                // Legacy Speech consumes the tap's buffer synchronously.
+                converter = nil
+            }
+            self.consume = consume
         }
 
         func append(_ buffer: AVAudioPCMBuffer) {
             lock.lock()
             defer { lock.unlock() }
-            guard !closed, failure == nil else { return }
-            convert(buffer)
+            guard !closed, error == nil else { return }
+            if let converter { convert(buffer, using: converter) } else { consume(buffer) }
         }
 
-        func drain(finishing: Bool = false) -> Result<[Float], Error> {
+        func finish() throws {
             lock.lock()
             defer { lock.unlock() }
-            if finishing {
-                closed = true
-                if failure == nil { convert(nil) }
-            }
-            if let failure { return .failure(failure) }
-            let ready = samples
-            samples = []
-            return .success(ready)
+            closed = true
+            if let converter, error == nil { convert(nil, using: converter) }
+            if let error { throw error }
         }
 
-        private func convert(_ input: AVAudioPCMBuffer?) {
-            let ratio = outputFormat.sampleRate / converter.inputFormat.sampleRate
+        private func convert(_ input: AVAudioPCMBuffer?, using converter: AVAudioConverter) {
+            let ratio = converter.outputFormat.sampleRate / converter.inputFormat.sampleRate
             let capacity = AVAudioFrameCount(ceil(Double(input?.frameLength ?? 0) * ratio)) + 256
-            guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else {
-                failure = CaptureError.conversion
+            guard let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else {
+                error = CaptureError.conversion
                 return
             }
             var pending = input
-            var error: NSError?
-            let status = converter.convert(to: output, error: &error) { _, status in
+            var conversionError: NSError?
+            let status = converter.convert(to: output, error: &conversionError) { _, status in
                 if let buffer = pending {
                     pending = nil
                     status.pointee = .haveData
@@ -103,11 +93,11 @@ final class MicrophoneCapture {
                 status.pointee = input == nil ? .endOfStream : .noDataNow
                 return nil
             }
-            guard status != .error, let channel = output.floatChannelData?[0] else {
-                failure = error ?? CaptureError.conversion
-                return
+            if status == .error {
+                error = conversionError ?? CaptureError.conversion
+            } else if output.frameLength > 0 {
+                consume(output)
             }
-            samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
         }
     }
 }

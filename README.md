@@ -6,27 +6,27 @@
 
 <p align="center">Babble is an on-device dictation app for the macOS menu bar.</p>
 
-Hold a shortcut, speak, and release to insert English text into the app you’re using. Babble requires an Apple Silicon Mac running macOS 14 Sonoma or later.
+Hold a shortcut, speak, and release to insert text into the app you’re using. Babble requires an Apple Silicon Mac running macOS 14 Sonoma or later.
 
 ## Get started
 
-1. Open `Babble.dmg` and drag **Babble** into **Applications**.
-2. Open Babble, allow Microphone access, and choose **Download Speech Model** from the menu bar. The one-time download is 539 MB.
-3. For automatic paste, open **Permissions & Paste Test**. Use **System & App Protection Override** on macOS 27.3 and later, or **Accessibility** on earlier releases. Choose **Test Paste in TextEdit** to confirm it works.
+1. Build the installer below, open `Babble.dmg`, and drag **Babble** into **Applications**.
+2. Open Babble and allow **Microphone** access. On a Mac using the legacy recognizer, also allow **Speech Recognition** when prompted.
+3. For automatic paste, open **Permissions & Paste Test**. Use **System & App Protection Override** on macOS 27.3 and later, or **Accessibility** on earlier releases. **Test Paste in TextEdit** confirms whether text reaches a separate app.
 4. Hold **⌃⌥⌘R**, speak, and release. You can change the shortcut or start and stop dictation from the menu.
 
-## Features
+## Speech and formatting
 
-- **Local transcription.** Babble uses Utter’s quantized Parakeet TDT model through transcribe.cpp. It processes long recordings in overlapping chunks while you speak.
-- **Dictionary and snippets.** Boost names and phrases, or expand spoken shortcuts into text. Both are editable in **Dictation Library**.
-- **Optional Smart Formatting.** Utter’s local Qwen cleanup model adjusts punctuation and layout. It downloads separately (397 MB), and Babble keeps the original text if the formatter takes too long or changes the recognized words.
+- **Dictation** uses Apple’s on-device Speech framework and the Mac’s current locale. On macOS 26 and later, Babble uses SpeechAnalyzer when it supports the locale. macOS may download the Apple-managed speech assets on first use. Hold the shortcut again once setup finishes if you released it while waiting. Earlier releases and locales that SpeechAnalyzer does not support use Apple’s legacy on-device recognizer, where available, with recordings capped at 50 seconds.
+- **Smart Formatting** uses the on-device Apple Intelligence model on supported Macs with macOS 26 or later. Enable Apple Intelligence in System Settings, then select **Smart Formatting** from Babble’s menu. Babble gives each transcript a prompt for punctuation, quotation marks and list layout. It keeps the original transcript if the model is unavailable, takes too long, or changes the recognized words.
+- **Dictionary and snippets** are editable in **Dictation Library**. Add names for Apple Speech to prioritize or expand spoken phrases into text after dictation.
 - **Clipboard and history.** Automatic paste restores the clipboard when possible. If paste is unavailable, Babble opens a copy window. Opt in to store up to 50 transcripts locally.
 
-Audio stays on your Mac and is held in memory during dictation. Babble verifies the model downloads and stores them in `~/Library/Application Support/Babble/Models`.
+Audio stays on your Mac and is held in memory during dictation. Babble ships without model weights. If you’re upgrading from an earlier build, choose **Move Previous Model Downloads to Trash** from the menu to remove the two retired model files.
 
 ## Build from source
 
-Install Xcode Command Line Tools and CMake. Packaging also requires Python 3. The first build fetches the pinned transcribe.cpp source and llama.cpp helper. Packaging installs dmgbuild in an isolated build environment.
+Install Xcode 26 or newer, or its Command Line Tools, for the macOS 26+ SDK. Packaging also requires Python 3 and installs dmgbuild in an isolated build environment.
 
 ```sh
 ./build.sh          # build/Babble.app
@@ -35,10 +35,4 @@ Install Xcode Command Line Tools and CMake. Packaging also requires Python 3. Th
 open build/Babble.app
 ```
 
-## Credits
-
-- Dictation pipeline and cleanup model from [Utter](https://github.com/Stroiko/utter/tree/e745298c99401e938983bb4d5e23a5da216e44ea) by Stroiko, MIT.
-- [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA and the [Q5_K_M GGUF conversion](https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf) by handy-computer, CC BY 4.0. Inference uses [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/tree/v0.6.0), MIT.
-- [Utter Cleanup v2](https://github.com/Stroiko/utter/releases/tag/cleanup-model-v2) is a fine-tune of [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B), Apache 2.0, run with [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b12655), MIT.
-
-Babel is released under the [MIT license](LICENSE). Third-party notices ship in the app bundle.
+Babel is released under the [MIT license](LICENSE).

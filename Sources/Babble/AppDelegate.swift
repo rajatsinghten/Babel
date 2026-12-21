@@ -13,7 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let stopItem = NSMenuItem(title: "Stop Dictation", action: #selector(stopDictation), keyEquivalent: "")
     private let changeShortcutItem = NSMenuItem(title: "Change Shortcut…", action: #selector(changeShortcut), keyEquivalent: "")
     private let showInMenuBarItem = NSMenuItem(title: "Show in Menu Bar", action: #selector(toggleMenuBarIcon), keyEquivalent: "")
-    private let modelItem = NSMenuItem(title: "Download Speech Model…", action: #selector(downloadModel), keyEquivalent: "")
+    private let cleanupItem = NSMenuItem(
+        title: "Move Previous Model Downloads to Trash",
+        action: #selector(trashPreviousModels),
+        keyEquivalent: ""
+    )
     private let cancelItem = NSMenuItem(title: "Cancel", action: #selector(cancel), keyEquivalent: "")
     private let formattingItem = NSMenuItem(title: "", action: #selector(toggleFormatting), keyEquivalent: "")
     private let copyItem = NSMenuItem(title: "Copy Last Transcript", action: #selector(copyLast), keyEquivalent: "")
@@ -35,7 +39,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.menuNeedsUpdate(self.menu)
             }
         }
-        service.prepare()
         if !UserDefaults.standard.bool(forKey: "didShowPermissionSetup") {
             UserDefaults.standard.set(true, forKey: "didShowPermissionSetup")
             permissionSetup.show()
@@ -57,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func configureMenu() {
         menu.delegate = self
         menu.autoenablesItems = false
-        for item in [modelItem, cancelItem, copyItem, formattingItem] { item.target = self }
+        for item in [cancelItem, copyItem, formattingItem, cleanupItem] { item.target = self }
         hintItem.isEnabled = false
         startItem.target = self
         stopItem.target = self
@@ -66,13 +69,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(hintItem)
         menu.addItem(.separator())
-        menu.addItem(modelItem)
         menu.addItem(cancelItem)
         menu.addItem(startItem)
         menu.addItem(stopItem)
         menu.addItem(.separator())
         menu.addItem(copyItem)
         menu.addItem(formattingItem)
+        menu.addItem(cleanupItem)
         menu.addItem(makeItem("Dictation Library…", action: #selector(showLibrary)))
         menu.addItem(makeItem("Permissions & Paste Test…", action: #selector(showPermissionSetup)))
         menu.addItem(.separator())
@@ -91,11 +94,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    @objc private func downloadModel() { service.downloadModel() }
     @objc private func toggleFormatting() { service.toggleFormatting() }
     @objc private func cancel() { service.cancel() }
     @objc private func copyLast() { TranscriptCopyPanel.copy(service.latestTranscript) }
     @objc private func showPermissionSetup() { permissionSetup.show() }
+
+    private var previousModelDownloads: [URL] {
+        let directory = URL.applicationSupportDirectory.appendingPathComponent("Babble/Models", isDirectory: true)
+        return ["parakeet-tdt-0.6b-v2-Q5_K_M.gguf", "utter-cleanup-v2-q4_k_m.gguf"]
+            .map { directory.appendingPathComponent($0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    @objc private func trashPreviousModels() {
+        var errors: [String] = []
+        for file in previousModelDownloads {
+            do {
+                try FileManager.default.trashItem(at: file, resultingItemURL: nil)
+            } catch {
+                errors.append("\(file.lastPathComponent) — \(error.localizedDescription)")
+            }
+        }
+        if !errors.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = "Some previous model downloads could not be moved"
+            alert.informativeText = errors.joined(separator: "\n")
+            alert.runModal()
+        }
+    }
 
     @objc private func showLibrary() {
         if libraryWindow == nil {
@@ -186,14 +212,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hintItem.title = "Hold \(shortcut.displayString) to dictate."
         }
         showInMenuBarItem.state = UserDefaults.standard.bool(forKey: DefaultsKey.menuBarIconHidden) ? .off : .on
-        let installed = SpeechModel.recognition.isInstalled
-        formattingItem.title = service.formattingEnabled ? "Disable Smart Formatting" :
-            (SpeechModel.cleanup.isInstalled ? "Enable Smart Formatting" : "Download Smart Formatting (397 MB)…")
-        formattingItem.isEnabled = !service.isBusy
-        modelItem.isHidden = installed || service.isBusy
-        cancelItem.isHidden = service.state != .downloading
-            && service.state != .requestingPermission && service.state != .listening
-        startItem.isEnabled = installed && !service.isBusy
+        let formattingUnavailable = SmartFormatting.unavailableMessage
+        formattingItem.title = formattingUnavailable ?? "Smart Formatting"
+        formattingItem.state = service.formattingEnabled && formattingUnavailable == nil ? .on : .off
+        formattingItem.isEnabled = formattingUnavailable == nil && !service.isBusy
+        cleanupItem.isHidden = previousModelDownloads.isEmpty
+        cleanupItem.isEnabled = !service.isBusy
+        cancelItem.isHidden = !service.canCancel
+        startItem.isEnabled = !service.isBusy
         stopItem.isEnabled = service.state == .listening
         copyItem.isEnabled = !service.latestTranscript.isEmpty
     }

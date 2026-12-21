@@ -88,7 +88,7 @@ struct DictationLibraryView: View {
 
     var body: some View {
         TabView {
-            editor("Add names or phrases Parakeet should prioritize, one per line.", text: $library.words)
+            editor("Add names or phrases Apple Speech should prioritize, one per line.", text: $library.words)
                 .tabItem { Label("Dictionary", systemImage: "text.book.closed") }
             editor("Enter one spoken phrase and its replacement per line, separated by =.",
                    text: $library.snippets)

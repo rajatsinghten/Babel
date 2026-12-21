@@ -3,37 +3,29 @@
 import AppKit
 import Combine
 
+@MainActor
 final class SpeechToTextService: ObservableObject {
     static let shared = SpeechToTextService()
 
     enum State: Equatable {
-        case idle, downloading, loading, requestingPermission, listening, finishing
+        case idle, preparingSpeech, requestingPermission, listening, finishing
         case failed(String)
     }
 
     @Published private(set) var state: State = .idle
-    @Published private(set) var progress: Double = 0
     @Published private(set) var shortcutRegistrationFailed = false
     @Published private(set) var latestTranscript = ""
-
     @Published private(set) var formattingEnabled = UserDefaults.standard.bool(forKey: "smartFormatting")
 
-    private let formatter = SmartFormatting()
     private let hotkey = QuickToolHotkey(id: 19)
-    private let inference = DispatchQueue(label: "com.babble.inference", qos: .userInitiated)
-    private var engine: Parakeet? // Accessed only on the inference queue.
-    private var pieces = DictationPieces() // Accessed only on the inference queue.
-    private var capture: MicrophoneCapture?
-    private var downloadingModel: SpeechModel = .recognition
-    private var download: Task<Void, Never>?
+    private var recording: AppleDictation?
+    private var operation: Task<Void, Never>?
     private var timer: Timer?
     private var generation = UUID()
     private var held = false
     private var recordingStartedWithShortcut = false
-    private var processing = false
     private var recordingStarted = ContinuousClock.now
     private var target: DictationTarget?
-    private var vocabulary: [String] = []
 
     private init() {
         hotkey.onPress = { [weak self] in
@@ -53,13 +45,17 @@ final class SpeechToTextService: ObservableObject {
         }
     }
 
+    var canCancel: Bool {
+        switch state {
+        case .preparingSpeech, .requestingPermission, .listening: true
+        default: false
+        }
+    }
+
     var statusMessage: String? {
         switch state {
-        case .idle: SpeechModel.recognition.isInstalled ? nil : "Download the English speech model (539 MB)."
-        case .downloading:
-            progress >= 1 ? "Verifying model…" :
-                "Downloading \(downloadingModel == .recognition ? "speech" : "formatting") model… \(Int(progress * 100))%"
-        case .loading: "Loading Parakeet…"
+        case .idle: nil
+        case .preparingSpeech: "Preparing Apple speech recognition…"
         case .requestingPermission: "Waiting for microphone permission…"
         case .listening: "Listening…"
         case .finishing: "Transcribing…"
@@ -74,207 +70,107 @@ final class SpeechToTextService: ObservableObject {
                                                   storageKey: DefaultsKey.speechToTextShortcut)
     }
 
-    func prepare() {
-        guard !isBusy else { return }
-        if formattingEnabled, SpeechModel.cleanup.isInstalled { formatter.prepare() }
-        if SpeechModel.recognition.isInstalled { warmModel() }
-    }
-
     func toggleFormatting() {
-        guard !isBusy else { return }
-        if formattingEnabled {
-            setFormatting(false)
-        } else if SpeechModel.cleanup.isInstalled {
-            setFormatting(true)
-        } else {
-            downloadModel(.cleanup)
-        }
-    }
-
-    private func setFormatting(_ enabled: Bool) {
-        formattingEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: "smartFormatting")
-        if enabled { formatter.prepare() } else { formatter.stop() }
-    }
-
-    func downloadModel(_ model: SpeechModel = .recognition) {
-        guard !isBusy, !model.isInstalled else { return }
-        downloadingModel = model
-        let operation = UUID()
-        generation = operation
-        progress = 0
-        state = .downloading
-        download = Task { @MainActor [weak self] in
-            do {
-                try await model.download { fraction in
-                    DispatchQueue.main.async {
-                        let service = SpeechToTextService.shared
-                        guard service.generation == operation else { return }
-                        service.progress = fraction
-                    }
-                }
-                guard let self, self.generation == operation else { return }
-                self.download = nil
-                if model == .recognition {
-                    self.warmModel()
-                } else {
-                    self.setFormatting(true)
-                    self.state = .idle
-                }
-            } catch {
-                guard let self, self.generation == operation else { return }
-                self.download = nil
-                self.fail(error.localizedDescription)
-            }
-        }
+        guard !isBusy, SmartFormatting.unavailableMessage == nil else { return }
+        formattingEnabled.toggle()
+        UserDefaults.standard.set(formattingEnabled, forKey: "smartFormatting")
     }
 
     func start(pushToTalk: Bool = false) {
         guard !isBusy else { return }
-        guard SpeechModel.recognition.isInstalled else {
-            downloadModel()
-            return
-        }
-        if formattingEnabled { formatter.prepare() }
         recordingStartedWithShortcut = pushToTalk
         target = DictationTarget()
-        vocabulary = DictationLibrary.shared.vocabulary
-        let operation = UUID()
-        generation = operation
+        let vocabulary = DictationLibrary.shared.vocabulary
+        let id = UUID()
+        generation = id
         state = .requestingPermission
-        Permissions.shared.requestMicrophone { [weak self] granted in
-            guard let self, self.generation == operation else { return }
+
+        operation = Task { [self] in
+            let granted = await withCheckedContinuation { continuation in
+                Permissions.shared.requestMicrophone { continuation.resume(returning: $0) }
+            }
+            guard generation == id else { return }
             guard granted else {
-                self.fail("Allow Microphone access in System Settings to dictate.")
+                fail("Allow Microphone access in System Settings to dictate.")
                 return
             }
-            guard !pushToTalk || self.held else {
-                self.state = .idle
+            guard !pushToTalk || held else {
+                reset()
                 return
             }
-            self.beginRecording()
+
+            state = .preparingSpeech
+            QuickToolHUD.showListening(message: "Preparing Apple speech recognition…")
+            do {
+                let active = try await AppleDictation.start(locale: .current, vocabulary: vocabulary) {
+                    self.generation == id && (!pushToTalk || self.held)
+                }
+                guard generation == id else {
+                    active.cancel()
+                    return
+                }
+                recording = active
+                operation = nil
+                recordingStarted = .now
+                state = .listening
+                QuickToolHUD.showListening(message: "Listening…")
+                let timer = Timer(timeInterval: active.maximumDuration, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, self.generation == id else { return }
+                        self.finish()
+                    }
+                }
+                self.timer = timer
+                RunLoop.main.add(timer, forMode: .common)
+            } catch is CancellationError {
+                guard generation == id else { return }
+                reset()
+            } catch {
+                guard generation == id else { return }
+                fail(error.localizedDescription)
+            }
         }
     }
 
     func finish() {
-        guard state == .listening, let capture else { return }
+        guard state == .listening, let recording else { return }
         timer?.invalidate()
         timer = nil
-        self.capture = nil
-        let tail = capture.stop()
-        if recordingStarted.duration(to: .now) < .milliseconds(500) {
+        guard recordingStarted.duration(to: .now) >= .milliseconds(300) else {
             reset()
             return
         }
+
         state = .finishing
         QuickToolHUD.showListening(message: "Transcribing…")
-        let operation = generation
-        let vocabulary = self.vocabulary
+        let id = generation
         let smartFormatting = formattingEnabled && target?.isSuitableForFormatting == true
-        inference.async {
-            let result = Result {
-                defer { self.pieces = DictationPieces() }
-                self.pieces.append(try tail.get())
-                let text = try self.pieces.finish(using: self.loadedEngine(), vocabulary: vocabulary)
-                return smartFormatting ? self.formatter.format(text) : text
-            }
-            DispatchQueue.main.async {
-                guard self.generation == operation else { return }
-                switch result {
-                case .success(let text): self.deliver(text, operation: operation)
-                case .failure(let error): self.fail(error.localizedDescription)
+        operation = Task {
+            do {
+                let raw = try await recording.finish()
+                guard generation == id else { return }
+                self.recording = nil
+                if smartFormatting, !raw.isEmpty, SmartFormatting.unavailableMessage == nil {
+                    QuickToolHUD.showListening(message: "Formatting…")
                 }
+                let text = smartFormatting ? await SmartFormatting.format(raw) : raw
+                guard generation == id else { return }
+                operation = nil
+                deliver(text, operation: id)
+            } catch {
+                guard generation == id else { return }
+                fail(error.localizedDescription)
             }
         }
     }
 
     func cancel() {
-        switch state {
-        case .listening, .requestingPermission, .downloading:
-            reset()
-        default:
-            break
-        }
+        if canCancel { reset() }
     }
 
     func suspend() {
         hotkey.unregister()
         reset()
-        formatter.stop()
-    }
-
-    private func beginRecording() {
-        let capture = MicrophoneCapture()
-        do {
-            try capture.start()
-        } catch {
-            fail(error.localizedDescription)
-            return
-        }
-        self.capture = capture
-        recordingStarted = .now
-        processing = false
-        inference.async { self.pieces = DictationPieces() }
-        state = .listening
-        QuickToolHUD.showListening(message: "Listening…")
-        let operation = generation
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self, self.generation == operation, self.state == .listening else { return }
-            if self.recordingStarted.duration(to: .now) >= .seconds(300) {
-                self.finish()
-            } else {
-                self.advance(operation: operation)
-            }
-        }
-        self.timer = timer
-        RunLoop.main.add(timer, forMode: .common)
-    }
-
-    private func advance(operation: UUID) {
-        guard !processing, let capture else { return }
-        let samples: [Float]
-        do {
-            samples = try capture.drain()
-        } catch {
-            fail(error.localizedDescription)
-            return
-        }
-        guard !samples.isEmpty else { return }
-        processing = true
-        let vocabulary = self.vocabulary
-        inference.async {
-            self.pieces.append(samples)
-            // A failed piece remains buffered and is retried on the next pass.
-            if let engine = try? self.loadedEngine() {
-                try? self.pieces.advance(using: engine, vocabulary: vocabulary)
-            }
-            DispatchQueue.main.async {
-                guard self.generation == operation else { return }
-                self.processing = false
-            }
-        }
-    }
-
-    private func warmModel() {
-        state = .loading
-        let operation = generation
-        inference.async {
-            let result = Result { _ = try self.loadedEngine() }
-            DispatchQueue.main.async {
-                guard self.generation == operation else { return }
-                switch result {
-                case .success: self.state = .idle
-                case .failure(let error): self.fail(error.localizedDescription)
-                }
-            }
-        }
-    }
-
-    private func loadedEngine() throws -> Parakeet {
-        if let engine { return engine }
-        let engine = try Parakeet(url: SpeechModel.recognition.file)
-        self.engine = engine
-        return engine
     }
 
     private func deliver(_ raw: String, operation: UUID) {
@@ -307,14 +203,12 @@ final class SpeechToTextService: ObservableObject {
     private func reset() {
         generation = UUID()
         held = false
-        download?.cancel()
-        download = nil
+        operation?.cancel()
+        operation = nil
         timer?.invalidate()
         timer = nil
-        _ = capture?.stop()
-        capture = nil
-        processing = false
-        inference.async { self.pieces = DictationPieces() }
+        recording?.cancel()
+        recording = nil
         QuickToolHUD.hideListening()
         state = .idle
     }
@@ -323,9 +217,9 @@ final class SpeechToTextService: ObservableObject {
         reset()
         state = .failed(message)
         QuickToolHUD.showListening(message: message)
-        let operation = generation
+        let id = generation
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            guard self?.generation == operation else { return }
+            guard self?.generation == id else { return }
             QuickToolHUD.hideListening()
         }
     }
