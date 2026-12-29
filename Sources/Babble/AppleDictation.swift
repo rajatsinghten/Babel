@@ -15,8 +15,7 @@ struct AppleDictation {
         if #available(macOS 26.0, *), SpeechTranscriber.isAvailable,
            let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) {
             let prepared = try await prepareAnalyzer(locale: supported, vocabulary: vocabulary)
-            try Task.checkCancellation()
-            guard shouldRecord() else {
+            guard !Task.isCancelled, shouldRecord() else {
                 await prepared.analyzer.cancelAndFinishNow()
                 throw CancellationError()
             }

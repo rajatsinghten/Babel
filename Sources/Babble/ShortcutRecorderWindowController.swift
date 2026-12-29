@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import AppKit
+import BabbleCore
 import Carbon.HIToolbox
 
 final class ShortcutRecorderWindowController: NSWindowController, NSWindowDelegate {
@@ -57,7 +58,7 @@ final class ShortcutRecorderWindowController: NSWindowController, NSWindowDelega
 
     func present() {
         guard let window else { return }
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         window.center()
         window.makeKeyAndOrderFront(nil)
         installMonitor()

@@ -3,11 +3,13 @@
 import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
+import os
 
 /// Temporarily places plain text on the general pasteboard, pastes it, then
 /// restores the previous content if the user did not copy something else.
 final class TransientPaste {
     static let shared = TransientPaste()
+    private static let logger = Logger(subsystem: "com.babble.app", category: "paste")
 
     private static let restoreDelay: TimeInterval = 0.5
     private static let pasteboardQueue = DispatchQueue(label: "Babble.Pasteboard.general", qos: .utility)
@@ -38,6 +40,7 @@ final class TransientPaste {
                 snapshot = Self.snapshot(of: pasteboard)
             }
             guard let snapshot else {
+                Self.logger.debug("Paste aborted: pasteboard snapshot unavailable")
                 DispatchQueue.main.async {
                     self.isPerforming = false
                     didFail?()
@@ -45,6 +48,7 @@ final class TransientPaste {
                 return
             }
             guard pasteboard.changeCount == originalChangeCount else {
+                Self.logger.debug("Paste aborted: pasteboard changed before write")
                 DispatchQueue.main.async {
                     self.isPerforming = false
                     didFail?()
@@ -54,6 +58,7 @@ final class TransientPaste {
 
             pasteboard.clearContents()
             guard pasteboard.setString(text, forType: .string) else {
+                Self.logger.debug("Paste aborted: failed to write text to pasteboard")
                 if !snapshot.isEmpty { pasteboard.writeObjects(snapshot) }
                 DispatchQueue.main.async {
                     self.isPerforming = false
@@ -127,9 +132,14 @@ final class TransientPaste {
                 Self.pasteboardQueue.async {
                     let isCurrent = NSPasteboard.general.changeCount == expectedChangeCount
                     DispatchQueue.main.async {
-                        guard isCurrent, target.canPaste,
-                              CGEventSource.flagsState(.combinedSessionState)
-                                .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl]).isEmpty else {
+                        let modifiersClear = CGEventSource.flagsState(.combinedSessionState)
+                            .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl]).isEmpty
+                        guard isCurrent, target.canPaste, modifiersClear else {
+                            if !isCurrent {
+                                Self.logger.debug("Paste aborted: pasteboard changed before key event")
+                            } else if !modifiersClear {
+                                Self.logger.debug("Paste aborted: modifier keys still held")
+                            }
                             didFail?()
                             completion()
                             return
@@ -165,6 +175,7 @@ final class TransientPaste {
                                   virtualKey: CGKeyCode(kVK_ANSI_V),
                                   keyDown: false)
         else {
+            logger.debug("Paste aborted: failed to create CGEvent for Command-V")
             completion(false)
             return
         }

@@ -29,6 +29,7 @@ enum PasteTest {
         let title = "Babble Paste Test \(marker)"
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(marker, isDirectory: true)
         let document = folder.appendingPathComponent("\(title).txt")
+        defer { try? FileManager.default.removeItem(at: folder) }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             try Data().write(to: document)

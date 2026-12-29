@@ -31,7 +31,6 @@ enum QuickToolHUD {
         host.view.layoutSubtreeIfNeeded()
         let size = host.view.fittingSize
         let panel = ensurePanel()
-        panel.hasShadow = true
         panel.contentViewController = host
         let frame = screenFrame
         panel.setFrame(NSRect(x: frame.midX - size.width / 2,

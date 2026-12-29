@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import AppKit
+import BabbleCore
 import SwiftUI
 
 final class DictationLibrary: ObservableObject {
@@ -40,39 +41,11 @@ final class DictationLibrary: ObservableObject {
     }
 
     var vocabulary: [String] {
-        var seen: Set<String> = []
-        return words.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.contains("\0") && seen.insert($0.lowercased()).inserted }
+        DictationLibraryLogic.vocabulary(from: words)
     }
 
     func expandSnippets(in text: String) -> String {
-        var expansions: [String: String] = [:]
-        for line in snippets.split(whereSeparator: \.isNewline) {
-            let pair = line.split(separator: "=", maxSplits: 1)
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-            if pair.count == 2, !pair[0].isEmpty, !pair[1].isEmpty {
-                expansions[pair[0].lowercased()] = pair[1]
-            }
-        }
-
-        let phrases = expansions.keys.sorted {
-            $0.count == $1.count ? $0 < $1 : $0.count > $1.count
-        }.map(NSRegularExpression.escapedPattern(for:))
-        guard !phrases.isEmpty,
-              let pattern = try? NSRegularExpression(
-                  pattern: "(?<![\\p{L}\\p{N}_])(?:\(phrases.joined(separator: "|")))(?![\\p{L}\\p{N}_])",
-                  options: [.caseInsensitive]
-              ) else { return text }
-
-        let expanded = NSMutableString(string: text)
-        let matches = pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
-        for match in matches.reversed() {
-            guard let range = Range(match.range, in: text),
-                  let replacement = expansions[text[range].lowercased()] else { continue }
-            expanded.replaceCharacters(in: match.range, with: replacement)
-        }
-        return expanded as String
+        DictationLibraryLogic.expandSnippets(in: text, using: snippets)
     }
 
     func remember(_ text: String) {
@@ -93,7 +66,7 @@ struct DictationLibraryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Dictation library").babbleHeading()
+            Text("Dictation Library").babbleHeading()
             Picker("Section", selection: $library.section) {
                 ForEach(DictationLibrary.Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -198,7 +171,7 @@ enum TranscriptCopyPanel {
         panel.contentViewController = NSHostingController(rootView: content)
         panel.center()
         window = panel
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
     }
 

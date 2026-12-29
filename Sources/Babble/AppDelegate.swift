@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import AppKit
+import BabbleCore
 import Combine
 import SwiftUI
 
@@ -19,7 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keyEquivalent: ""
     )
     private let cancelItem = NSMenuItem(title: "Cancel", action: #selector(cancel), keyEquivalent: "")
-    private let formattingItem = NSMenuItem(title: "", action: #selector(toggleFormatting), keyEquivalent: "")
+    private let formattingItem = NSMenuItem(title: "Smart Formatting", action: nil, keyEquivalent: "")
+    private let formattingMenu = NSMenu()
+    private var formattingModeItems: [FormattingMode: NSMenuItem] = [:]
     private let copyItem = NSMenuItem(title: "Copy Last Transcript", action: #selector(copyLast), keyEquivalent: "")
     private lazy var permissionSetup = PermissionSetup()
     private var libraryWindow: NSWindow?
@@ -59,7 +62,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func configureMenu() {
         menu.delegate = self
         menu.autoenablesItems = false
-        for item in [cancelItem, copyItem, formattingItem, cleanupItem] { item.target = self }
+        for item in [cancelItem, copyItem, cleanupItem] { item.target = self }
+        formattingMenu.autoenablesItems = false
+        for mode in FormattingMode.allCases {
+            let item = NSMenuItem(title: mode.menuTitle, action: #selector(selectFormattingMode(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode.rawValue
+            formattingModeItems[mode] = item
+            formattingMenu.addItem(item)
+        }
         hintItem.isEnabled = false
         startItem.target = self
         stopItem.target = self
@@ -93,7 +104,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    @objc private func toggleFormatting() { service.toggleFormatting() }
+    @objc private func selectFormattingMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let mode = FormattingMode(rawValue: raw) else { return }
+        service.setFormattingMode(mode)
+    }
     @objc private func cancel() { service.cancel() }
     @objc private func copyLast() { TranscriptCopyPanel.copy(service.latestTranscript) }
     @objc private func showPermissionSetup() { permissionSetup.show() }
@@ -130,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.center()
             libraryWindow = window
         }
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         libraryWindow?.makeKeyAndOrderFront(nil)
     }
 
@@ -207,15 +222,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         showInMenuBarItem.state = UserDefaults.standard.bool(forKey: DefaultsKey.menuBarIconHidden) ? .off : .on
         let formattingUnavailable = SmartFormatting.unavailableMessage
-        formattingItem.title = formattingUnavailable ?? "Smart Formatting"
-        formattingItem.state = service.formattingEnabled && formattingUnavailable == nil ? .on : .off
-        formattingItem.isEnabled = formattingUnavailable == nil && !service.isBusy
-        cleanupItem.isHidden = previousModelDownloads.isEmpty
+        if let formattingUnavailable {
+            if service.formattingMode == .off {
+                formattingItem.title = formattingUnavailable
+                formattingItem.submenu = nil
+                formattingItem.isEnabled = false
+            } else {
+                formattingItem.title = "Smart Formatting"
+                formattingItem.submenu = formattingMenu
+                formattingItem.isEnabled = !service.isBusy
+                for (mode, item) in formattingModeItems {
+                    item.state = service.formattingMode == mode ? .on : .off
+                    item.isEnabled = mode == .off && !service.isBusy
+                }
+            }
+        } else {
+            formattingItem.title = "Smart Formatting"
+            formattingItem.submenu = formattingMenu
+            formattingItem.isEnabled = !service.isBusy
+            for (mode, item) in formattingModeItems {
+                item.state = service.formattingMode == mode ? .on : .off
+                item.isEnabled = !service.isBusy
+            }
+        }
         cleanupItem.isEnabled = !service.isBusy
         cancelItem.isHidden = !service.canCancel
         startItem.isHidden = service.state == .listening
         startItem.isEnabled = !service.isBusy
         stopItem.isHidden = service.state != .listening
         copyItem.isEnabled = !service.latestTranscript.isEmpty
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        cleanupItem.isHidden = previousModelDownloads.isEmpty
+        cleanupItem.isEnabled = !service.isBusy
     }
 }

@@ -2,16 +2,15 @@
 
 import AppKit
 import Carbon.HIToolbox
-import Foundation
 
-struct GlobalShortcutModifiers: OptionSet, Hashable {
-    let rawValue: Int
+package struct GlobalShortcutModifiers: OptionSet, Hashable {
+    package let rawValue: Int
 
-    init(rawValue: Int) {
+    package init(rawValue: Int) {
         self.rawValue = rawValue
     }
 
-    init(eventFlags: NSEvent.ModifierFlags) {
+    package init(eventFlags: NSEvent.ModifierFlags) {
         var modifiers: GlobalShortcutModifiers = []
         if eventFlags.contains(.control) { modifiers.insert(.control) }
         if eventFlags.contains(.option) { modifiers.insert(.option) }
@@ -20,14 +19,14 @@ struct GlobalShortcutModifiers: OptionSet, Hashable {
         self = modifiers
     }
 
-    static let control = GlobalShortcutModifiers(rawValue: 1 << 0)
-    static let option = GlobalShortcutModifiers(rawValue: 1 << 1)
-    static let shift = GlobalShortcutModifiers(rawValue: 1 << 2)
-    static let command = GlobalShortcutModifiers(rawValue: 1 << 3)
+    package static let control = GlobalShortcutModifiers(rawValue: 1 << 0)
+    package static let option = GlobalShortcutModifiers(rawValue: 1 << 1)
+    package static let shift = GlobalShortcutModifiers(rawValue: 1 << 2)
+    package static let command = GlobalShortcutModifiers(rawValue: 1 << 3)
 
-    static let validMask: GlobalShortcutModifiers = [.control, .option, .shift, .command]
+    package static let validMask: GlobalShortcutModifiers = [.control, .option, .shift, .command]
 
-    var carbonFlags: UInt32 {
+    package var carbonFlags: UInt32 {
         var flags = UInt32(0)
         if contains(.control) { flags |= UInt32(controlKey) }
         if contains(.option) { flags |= UInt32(optionKey) }
@@ -36,7 +35,7 @@ struct GlobalShortcutModifiers: OptionSet, Hashable {
         return flags
     }
 
-    var keyCaps: [String] {
+    package var keyCaps: [String] {
         var caps: [String] = []
         if contains(.control) { caps.append("⌃") }
         if contains(.option) { caps.append("⌥") }
@@ -45,7 +44,7 @@ struct GlobalShortcutModifiers: OptionSet, Hashable {
         return caps
     }
 
-    var storageTokens: [String] {
+    package var storageTokens: [String] {
         var tokens: [String] = []
         if contains(.control) { tokens.append("control") }
         if contains(.option) { tokens.append("option") }
@@ -55,68 +54,79 @@ struct GlobalShortcutModifiers: OptionSet, Hashable {
     }
 }
 
-struct GlobalShortcut: Equatable, Hashable {
-    let keyCode: Int64
-    let modifiers: GlobalShortcutModifiers
+package struct GlobalShortcut: Equatable, Hashable {
+    package let keyCode: Int64
+    package let modifiers: GlobalShortcutModifiers
 
-    init(keyCode: Int64, modifiers: GlobalShortcutModifiers) {
+    package init(keyCode: Int64, modifiers: GlobalShortcutModifiers) {
         self.keyCode = keyCode
         self.modifiers = modifiers.intersection(.validMask)
     }
 
-    init?(storageValue: String) {
+    package init?(storageValue: String) {
         guard let separator = storageValue.firstIndex(of: ":"),
-              let keyCode = Int64(storageValue[storageValue.index(after: separator)...])
+              let keyCode = Int64(storageValue[storageValue.index(after: separator)...]),
+              UInt32(exactly: keyCode) != nil
         else { return nil }
+        let modifierPart = storageValue[..<separator]
         var modifiers: GlobalShortcutModifiers = []
-        for token in storageValue[..<separator].split(separator: "+") {
-            switch token {
-            case "control": modifiers.insert(.control)
-            case "option": modifiers.insert(.option)
-            case "shift": modifiers.insert(.shift)
-            case "command": modifiers.insert(.command)
-            default: return nil
+        if !modifierPart.isEmpty {
+            for token in modifierPart.split(separator: "+", omittingEmptySubsequences: false) {
+                switch token {
+                case "control": modifiers.insert(.control)
+                case "option": modifiers.insert(.option)
+                case "shift": modifiers.insert(.shift)
+                case "command": modifiers.insert(.command)
+                default: return nil
+                }
             }
         }
         self.init(keyCode: keyCode, modifiers: modifiers)
     }
 
-    static let speechToTextDefault = GlobalShortcut(keyCode: Int64(kVK_ANSI_R),
-                                                    modifiers: [.shift, .command])
+    package static let speechToTextDefault = GlobalShortcut(
+        keyCode: Int64(kVK_ANSI_R),
+        modifiers: [.shift, .command]
+    )
 
-    static func saved(for key: String, fallback: GlobalShortcut) -> GlobalShortcut {
-        if let raw = UserDefaults.standard.string(forKey: key),
-           let shortcut = GlobalShortcut(storageValue: raw) {
+    package static func saved(
+        for key: String,
+        fallback: GlobalShortcut,
+        defaults: UserDefaults = .standard
+    ) -> GlobalShortcut {
+        if let raw = defaults.string(forKey: key),
+           let shortcut = GlobalShortcut(storageValue: raw),
+           shortcut.isValid {
             return shortcut
         }
         return fallback
     }
 
-    var storageValue: String {
+    package var storageValue: String {
         "\(modifiers.storageTokens.joined(separator: "+")):\(keyCode)"
     }
 
-    var carbonKeyCode: UInt32 {
+    package var carbonKeyCode: UInt32 {
         UInt32(exactly: keyCode) ?? 0
     }
 
-    var carbonModifiers: UInt32 {
+    package var carbonModifiers: UInt32 {
         modifiers.carbonFlags
     }
 
-    var hasPrimaryModifier: Bool {
+    package var hasPrimaryModifier: Bool {
         modifiers.contains(.control) || modifiers.contains(.option) || modifiers.contains(.command)
     }
 
-    var hasPrintableKey: Bool {
+    package var hasPrintableKey: Bool {
         keyLabel != nil
     }
 
-    var isValid: Bool {
+    package var isValid: Bool {
         hasPrintableKey && hasPrimaryModifier
     }
 
-    var displayString: String {
+    package var displayString: String {
         let label = keyLabel ?? "Key \(keyCode)"
         let needsSeparator = label.count == 1
             && label.rangeOfCharacter(from: .alphanumerics) == nil

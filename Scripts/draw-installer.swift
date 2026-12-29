@@ -2,9 +2,13 @@
 
 import AppKit
 
+guard CommandLine.arguments.count == 2 else {
+    fputs("Usage: draw-installer.swift <output-png>\n", stderr)
+    exit(1)
+}
+
 let width = 760
 let height = 520
-let canvas = CGRect(x: 0, y: 0, width: width, height: height)
 let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
 let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                         bytesPerRow: width * 4, space: rgb,
@@ -71,7 +75,7 @@ let gradient = CGGradient(colorsSpace: rgb, colors: colors as CFArray, locations
 context.drawLinearGradient(gradient, start: CGPoint(x: 330, y: 273), end: CGPoint(x: 425, y: 252),
                            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
 
-guard CommandLine.arguments.count == 2, let image = context.makeImage(),
+guard let image = context.makeImage(),
       let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
     throw CocoaError(.fileWriteUnknown)
 }

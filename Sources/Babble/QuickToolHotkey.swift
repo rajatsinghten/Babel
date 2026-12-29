@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import BabbleCore
 import Carbon.HIToolbox
 import Foundation
 
@@ -27,7 +28,10 @@ final class QuickToolHotkey {
             return true
         }
         unregister()
-        Self.installSharedHandlerIfNeeded()
+        guard Self.installSharedHandlerIfNeeded() else {
+            registeredShortcut = nil
+            return false
+        }
         Self.instances[hotKeyID] = self
         let id = EventHotKeyID(signature: 0x4241_424C, id: hotKeyID) // 'BABL'
         var ref: EventHotKeyRef?
@@ -35,6 +39,7 @@ final class QuickToolHotkey {
                                          shortcut.carbonModifiers,
                                          id, GetEventDispatcherTarget(), 0, &ref)
         guard status == noErr, let ref else {
+            Self.instances.removeValue(forKey: hotKeyID)
             registeredShortcut = nil
             return false
         }
@@ -52,13 +57,13 @@ final class QuickToolHotkey {
         Self.instances.removeValue(forKey: hotKeyID)
     }
 
-    private static func installSharedHandlerIfNeeded() {
-        guard sharedHandler == nil else { return }
+    private static func installSharedHandlerIfNeeded() -> Bool {
+        guard sharedHandler == nil else { return true }
         var specs = [
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
         ]
-        InstallEventHandler(GetEventDispatcherTarget(), { _, event, _ -> OSStatus in
+        let status = InstallEventHandler(GetEventDispatcherTarget(), { _, event, _ -> OSStatus in
             var id = EventHotKeyID()
             if let event {
                 GetEventParameter(event, EventParamName(kEventParamDirectObject),
@@ -78,5 +83,10 @@ final class QuickToolHotkey {
             }
             return noErr
         }, specs.count, &specs, nil, &sharedHandler)
+        if status != noErr {
+            sharedHandler = nil
+            return false
+        }
+        return true
     }
 }

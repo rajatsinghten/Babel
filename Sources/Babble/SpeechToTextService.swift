@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-import AppKit
+import BabbleCore
 import Combine
+import Foundation
 
 @MainActor
 final class SpeechToTextService: ObservableObject {
@@ -15,7 +16,7 @@ final class SpeechToTextService: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var shortcutRegistrationFailed = false
     @Published private(set) var latestTranscript = ""
-    @Published private(set) var formattingEnabled = UserDefaults.standard.bool(forKey: "smartFormatting")
+    @Published private(set) var formattingMode = FormattingMode.current()
 
     private let hotkey = QuickToolHotkey(id: 19)
     private var recording: AppleDictation?
@@ -69,10 +70,10 @@ final class SpeechToTextService: ObservableObject {
         shortcutRegistrationFailed = !hotkey.sync(enabled: enabled, shortcut: shortcut)
     }
 
-    func toggleFormatting() {
-        guard !isBusy, SmartFormatting.unavailableMessage == nil else { return }
-        formattingEnabled.toggle()
-        UserDefaults.standard.set(formattingEnabled, forKey: "smartFormatting")
+    func setFormattingMode(_ mode: FormattingMode) {
+        guard !isBusy, mode == .off || SmartFormatting.unavailableMessage == nil else { return }
+        formattingMode = mode
+        mode.save()
     }
 
     func start(pushToTalk: Bool = false) {
@@ -143,19 +144,30 @@ final class SpeechToTextService: ObservableObject {
         state = .finishing
         QuickToolHUD.showListening(message: "Transcribing…")
         let id = generation
-        let smartFormatting = formattingEnabled && target?.isSuitableForFormatting == true
+        let isTerminal = target?.isTerminal == true
+        let mode = formattingMode
+        let shouldFormat = switch mode {
+        case .off: false
+        case .exactPunctuation: target != nil && !isTerminal
+        case .smartEdit: true
+        }
         operation = Task {
             do {
                 let raw = try await recording.finish()
                 guard generation == id else { return }
                 self.recording = nil
-                if smartFormatting, !raw.isEmpty, SmartFormatting.unavailableMessage == nil {
-                    QuickToolHUD.showListening(message: "Formatting…")
+                if shouldFormat, !raw.isEmpty, SmartFormatting.unavailableMessage == nil {
+                    QuickToolHUD.showListening(message: mode == .smartEdit ? "Editing…" : "Formatting…")
                 }
-                let text = smartFormatting ? await SmartFormatting.format(raw) : raw
+                let text = shouldFormat
+                    ? await SmartFormatting.format(raw, mode: mode, isTerminal: isTerminal)
+                    : raw
                 guard generation == id else { return }
                 operation = nil
                 deliver(text, operation: id)
+            } catch is CancellationError {
+                guard generation == id else { return }
+                reset()
             } catch {
                 guard generation == id else { return }
                 fail(error.localizedDescription)
@@ -208,6 +220,7 @@ final class SpeechToTextService: ObservableObject {
         timer = nil
         recording?.cancel()
         recording = nil
+        target = nil
         QuickToolHUD.hideListening()
         state = .idle
     }
@@ -218,8 +231,11 @@ final class SpeechToTextService: ObservableObject {
         QuickToolHUD.showListening(message: message)
         let id = generation
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            guard self?.generation == id else { return }
+            guard let self, self.generation == id else { return }
             QuickToolHUD.hideListening()
+            if case .failed = self.state {
+                self.state = .idle
+            }
         }
     }
 }
