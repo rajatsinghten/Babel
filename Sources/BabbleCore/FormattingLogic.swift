@@ -40,13 +40,48 @@ package enum SmartFormattingLogic {
         "sure, here"
     ]
 
-    package static func transcriptPrompt(for text: String) -> String {
+    private static let maximumVocabularyEntries = 100
+    private static let maximumVocabularyCharacters = 1_000
+    private static let structuralTags = ["<vocabulary>", "</vocabulary>", "<transcript>", "</transcript>"]
+
+    package static func boundedVocabulary(_ vocabulary: [String]) -> [String] {
+        var result: [String] = []
+        var totalCharacters = 0
+        for entry in vocabulary {
+            let cleaned = stripTags(entry)
+                .replacingOccurrences(of: "\r", with: " ")
+                .replacingOccurrences(of: "\n", with: " ")
+                .trimmingCharacters(in: .whitespaces)
+            guard !cleaned.isEmpty else { continue }
+            let added = cleaned.count + (result.isEmpty ? 0 : 1)
+            guard result.count < maximumVocabularyEntries,
+                  totalCharacters + added <= maximumVocabularyCharacters else { break }
+            result.append(cleaned)
+            totalCharacters += added
+        }
+        return result
+    }
+
+    package static func transcriptPrompt(for text: String, vocabulary: [String] = []) -> String {
         let escaped = text.replacingOccurrences(
             of: "</transcript>",
             with: "",
             options: .caseInsensitive
         )
-        return "<transcript>\n\(escaped)\n</transcript>"
+        let bounded = boundedVocabulary(vocabulary)
+        guard !bounded.isEmpty else {
+            return "<transcript>\n\(escaped)\n</transcript>"
+        }
+        return "<vocabulary>\n\(bounded.joined(separator: "\n"))\n</vocabulary>\n<transcript>\n\(escaped)\n</transcript>"
+    }
+
+    package static func terminalInstructions(base: String, vocabulary: [String]) -> String {
+        let bounded = boundedVocabulary(vocabulary)
+        guard !bounded.isEmpty else { return base }
+        return """
+            \(base)
+            Preferred spellings (use when a word or sound-alike clearly matches): \(bounded.joined(separator: ", ")).
+            """
     }
 
     package static func cleanedResponse(
@@ -56,6 +91,7 @@ package enum SmartFormattingLogic {
     ) -> String {
         let trimmedInput = input.trimmingCharacters(in: .whitespacesAndNewlines)
         var answer = response.trimmingCharacters(in: .whitespacesAndNewlines)
+        answer = stripEchoedVocabularyBlock(answer)
         answer = stripWrappingTranscriptTags(answer)
         if answer.contains("```") && !trimmedInput.contains("```") { return "" }
         if !allowInlineBackticks && answer.contains("`") && !trimmedInput.contains("`") { return "" }
@@ -70,6 +106,7 @@ package enum SmartFormattingLogic {
             let inner = answer.dropFirst().dropLast()
             if !inner.contains(closing) {
                 answer = inner.trimmingCharacters(in: .whitespacesAndNewlines)
+                answer = stripEchoedVocabularyBlock(answer)
                 answer = stripWrappingTranscriptTags(answer)
             }
         }
@@ -99,6 +136,24 @@ package enum SmartFormattingLogic {
 
     package static func preservesWords(_ output: String, from input: String) -> Bool {
         words(input) == words(output)
+    }
+
+    private static func stripTags(_ text: String) -> String {
+        var result = text
+        for tag in structuralTags {
+            result = result.replacingOccurrences(of: tag, with: "", options: .caseInsensitive)
+        }
+        return result
+    }
+
+    private static func stripEchoedVocabularyBlock(_ text: String) -> String {
+        let openTag = "<vocabulary>"
+        let closeTag = "</vocabulary>"
+        guard text.lowercased().hasPrefix(openTag),
+              let closeRange = text.range(of: closeTag, options: .caseInsensitive) else {
+            return text
+        }
+        return text[closeRange.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func stripWrappingTranscriptTags(_ text: String) -> String {

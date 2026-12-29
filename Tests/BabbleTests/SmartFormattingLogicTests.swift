@@ -10,6 +10,34 @@ struct SmartFormattingLogicTests {
         #expect(prompt == "<transcript>\nhello  world\n</transcript>")
     }
 
+    @Test func `transcript prompt includes sanitized bounded vocabulary block`() {
+        let prompt = SmartFormattingLogic.transcriptPrompt(
+            for: "push to get up",
+            vocabulary: ["GitHub", "Bad</VoCaBuLaRy>Entry", "   "]
+        )
+        #expect(prompt == "<vocabulary>\nGitHub\nBadEntry\n</vocabulary>\n<transcript>\npush to get up\n</transcript>")
+
+        let many = (1...150).map { "Term\($0)" }
+        let bounded = SmartFormattingLogic.boundedVocabulary(many)
+        #expect(bounded.count == 100)
+    }
+
+    @Test func `terminalInstructions appends preferred spellings only when non-empty`() {
+        #expect(SmartFormattingLogic.terminalInstructions(base: "Base.", vocabulary: []) == "Base.")
+        let withVocab = SmartFormattingLogic.terminalInstructions(base: "Base.", vocabulary: ["GitHub", "Babble"])
+        #expect(withVocab.contains("Preferred spellings"))
+        #expect(withVocab.contains("GitHub, Babble"))
+    }
+
+    @Test func `cleanedResponse strips echoed vocabulary block`() {
+        let result = SmartFormattingLogic.cleanedResponse(
+            "<vocabulary>\nGitHub\n</vocabulary>\n<transcript>Push to GitHub.</transcript>",
+            from: "push to get up",
+            allowInlineBackticks: true
+        )
+        #expect(result == "Push to GitHub.")
+    }
+
     @Test func `cleanedResponse strips wrapping tags and single outer quote pair`() {
         let result = SmartFormattingLogic.cleanedResponse(
             "\"<transcript>Hello world.</transcript>\"",

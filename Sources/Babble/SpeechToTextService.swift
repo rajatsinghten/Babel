@@ -146,6 +146,7 @@ final class SpeechToTextService: ObservableObject {
         let id = generation
         let isTerminal = target?.isTerminal == true
         let mode = formattingMode
+        let vocabulary = DictationLibrary.shared.vocabulary
         let shouldFormat = switch mode {
         case .off: false
         case .exactPunctuation: target != nil && !isTerminal
@@ -160,7 +161,7 @@ final class SpeechToTextService: ObservableObject {
                     QuickToolHUD.showListening(message: mode == .smartEdit ? "Editing…" : "Formatting…")
                 }
                 let text = shouldFormat
-                    ? await SmartFormatting.format(raw, mode: mode, isTerminal: isTerminal)
+                    ? await SmartFormatting.format(raw, mode: mode, isTerminal: isTerminal, vocabulary: vocabulary)
                     : raw
                 guard generation == id else { return }
                 operation = nil

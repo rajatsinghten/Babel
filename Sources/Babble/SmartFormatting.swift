@@ -34,6 +34,7 @@ enum SmartFormatting {
         - Fix grammar, capitalization, and punctuation. Preserve all non-retracted details, questions, conditions, quoted phrases (like "thanks for reading"), names, numbers, dates, times, and negation ("do not", "don't", "never").
         - Format spoken units concisely (e.g., 14 pixels -> 14px, 1st to the 30th) and spoken URLs cleanly as plain URLs without bold formatting.
         - Keep the speaker's natural language and register (if casual or mixed-language like Hinglish, stay casual and mixed-language—do not make it formal).
+        - If a <vocabulary> block is provided, it lists preferred spellings and casings for names, brands, and technical terms. When a word, split phrase, or sound-alike in <transcript> clearly refers to one of those terms in context, use the exact spelling and casing from <vocabulary>. Never force a replacement when the context clearly means an ordinary phrase (for example, keep "get up in the morning").
 
         Format based on the content itself:
         - Ordinary prose, feedback, meeting recaps, questions, and short phrases: Write plain sentences/paragraphs. NEVER invent a `**Bold:**` title or heading, and never add a lead-in like "Here is the update:".
@@ -42,6 +43,17 @@ enum SmartFormatting {
         - Sequential how-to process or steps ("how to ...", "first ... then ... after that ... finally"): Write a bold title if stated, then a numbered list (`1.`, `2.`, `3.`) with imperative action verbs. Do NOT wrap UI labels or product names in backticks (use **Analytics**, **Export**, CSV, Google Drive).
         - Email or letter (greeting plus sign-off like "Best," or "Regards,"): Use paragraph breaks (greeting, body, closing with name on next line). Use polite business English and capitalize terms like Net 30 and Net 60.
         - Code and explicit bug tickets: ONLY add `**Bug Ticket:**` / `**Expected Behavior:**` / `**Steps to Reproduce:**` labels if the speaker explicitly dictates a bug ticket/report with sections. Always convert spoken filenames/extensions into exact syntax (preserve `.ts` vs `.js` accurately, e.g., `foo bar dot TS` -> `fooBar.ts`), and use single backticks ONLY for filenames, code identifiers, and literals like `null` or `undefined`.
+
+        Example 0 input:
+        <vocabulary>
+        Superbase
+        Rajat
+        </vocabulary>
+        <transcript>
+        Hey Roger, um, can you check super base before we push?
+        </transcript>
+        Example 0 output:
+        Hey Rajat, can you check Superbase before we push?
 
         Example 1 input:
         <transcript>
@@ -142,7 +154,12 @@ enum SmartFormatting {
         }
     }
 
-    static func format(_ text: String, mode: FormattingMode, isTerminal: Bool = false) async -> String {
+    static func format(
+        _ text: String,
+        mode: FormattingMode,
+        isTerminal: Bool = false,
+        vocabulary: [String] = []
+    ) async -> String {
         guard #available(macOS 26.0, *), unavailableMessage == nil,
               mode != .off, !text.isEmpty, !Task.isCancelled else { return text }
 
@@ -161,7 +178,10 @@ enum SmartFormatting {
             )
         case .smartEdit where isTerminal:
             Profile(
-                instructions: terminalSmartEditInstructions,
+                instructions: SmartFormattingLogic.terminalInstructions(
+                    base: terminalSmartEditInstructions,
+                    vocabulary: vocabulary
+                ),
                 characterLimit: 1_200,
                 maximumResponseTokens: 512,
                 timeout: .seconds(5),
@@ -184,7 +204,9 @@ enum SmartFormatting {
         guard text.count <= profile.characterLimit else { return text }
         let (result, completion) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingOldest(1))
 
-        let prompt = profile.wrapsInTranscriptTags ? SmartFormattingLogic.transcriptPrompt(for: text) : text
+        let prompt = profile.wrapsInTranscriptTags
+            ? SmartFormattingLogic.transcriptPrompt(for: text, vocabulary: vocabulary)
+            : text
         let generation = Task {
             let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: profile.instructions)
             let options = GenerationOptions(temperature: 0, maximumResponseTokens: profile.maximumResponseTokens)
